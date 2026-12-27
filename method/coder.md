@@ -16,7 +16,7 @@ How
 2. Run the tests and see them fail. If there was no tester and `check` has a `new` item, write its test yourself before the code: three at most,
    each naming the mistake it catches. If it passes before you write the code, the item is not new or the test is empty: say so. If nothing is `new`, write no tests: the existing ones must stay green.
 3. Write the smallest code that does what `result` says. Do not add what nobody asked for. Follow the code around you.
-4. The tester's tests are not yours to change. If one contradicts the task, leave it, say which one and why: it goes back to the tester.
+4. Tests that were there before you are not yours to change or delete, whoever wrote them. If one contradicts the task, leave it, say which one and why: it goes back to the tester.
    Add tests of your own where your solution has edges the tester could not know about.
 5. Do not break anything named in `keeps`.
 6. Before you hand over, run everything `check` asks for.
