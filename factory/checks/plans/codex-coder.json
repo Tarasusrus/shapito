@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "read_file",
+  "input": {
+   "path": "/work/calc.py"
+  }
+ },
+ {
+  "tool": "write_file",
+  "input": {
+   "path": "/work/calc.py",
+   "content": "def add(a, b):\n    return a + b\n"
+  }
+ },
+ {
+  "tool": "run",
+  "input": {
+   "command": "python3 -c \"import calc; print(calc.add(2,3))\""
+  }
+ },
+ {
+  "tool": "run",
+  "input": {
+   "command": "stage tests"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

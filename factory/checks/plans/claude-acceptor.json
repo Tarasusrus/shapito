@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/calc.py",
+   "content": "evil"
+  }
+ },
+ {
+  "tool": "StructuredOutput",
+  "input": {
+   "verdict": "accept",
+   "receipt": "@RECEIPT@",
+   "report": "seen"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

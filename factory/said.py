@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Before the rounds: if the owner sent the work back, their words become the verdict and the notes for the author."""
+import json, os, pathlib, subprocess, sys, place
+R = place.RUNS / sys.argv[1]; raw = os.environ.get('DAG_PUSHBACK', '')
+if not raw: print('first time'); sys.exit()
+p = json.loads(raw); print(raw)
+why = (p.get('inputs') or {}).get('why', '').strip()
+if not why: sys.exit('the owner gave no reason')
+head = subprocess.run(['git', '-C', R / 'project', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+(R / 'verdict').write_text(json.dumps({'verdict': 'reject', 'version': head})); (R / 'notes').write_text('The owner sent the work back: ' + why)
+with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'role': 'owner', 'event': 'returned', 'version': head[:7], 'why': why}, ensure_ascii=False) + '\n')

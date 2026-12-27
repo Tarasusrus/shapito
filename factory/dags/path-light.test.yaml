@@ -1,0 +1,46 @@
+default_mock: {}
+cases:
+  - name: the light way is enough
+    mocks:
+      light: {results: [{condition: met}]}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        light: {status: succeeded, attempts: 1}
+        rounds: skipped
+        gate: succeeded
+        owner: succeeded
+        deliver: succeeded
+  - name: three failures call the acceptor
+    mocks:
+      light: {results: [{condition: not_met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        light: {status: succeeded, attempts: 3}
+        rounds: {status: succeeded, attempts: 1}
+        deliver: succeeded
+  - name: the acceptor does not help either
+    mocks:
+      light: {results: [{condition: not_met}]}
+      rounds: {precondition: met, results: [{condition: not_met}]}
+    expect:
+      status: failed
+      steps:
+        light: {status: succeeded, attempts: 3}
+        rounds: {status: failed, attempts: 3}
+        gate: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: the gate refuses
+    mocks:
+      light: {results: [{condition: met}]}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+      gate: {exit_code: 1}
+    expect:
+      status: failed
+      steps:
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}

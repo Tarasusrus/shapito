@@ -1,0 +1,57 @@
+default_mock: {}
+cases:
+  - name: all good
+    mocks:
+      old: {precondition: not_met}
+      rejoin: {precondition: not_met}
+      check: {precondition: met}
+    expect:
+      status: succeeded
+      steps:
+        coder: {status: succeeded, attempts: 1}
+        check: succeeded
+  - name: a refused result is not checked
+    mocks:
+      old: {precondition: not_met}
+      rejoin: {precondition: not_met}
+      coder: {exit_code: 4}
+      check: {precondition: not_met}
+    expect:
+      status: succeeded
+      steps:
+        coder: {attempts: 1}
+        check: skipped
+  - name: failed tests end the round without breaking it
+    mocks:
+      old: {precondition: not_met}
+      rejoin: {precondition: not_met}
+      check: {precondition: met, exit_code: 5}
+    expect:
+      status: succeeded
+      steps:
+        check: {attempts: 1}
+  - name: an old test in the way calls the tester before the check
+    mocks:
+      coder: {exit_code: 4}
+      old: {precondition: met}
+      rejoin: {precondition: met}
+      check: {precondition: met}
+    expect:
+      status: succeeded
+      steps:
+        coder: {attempts: 1}
+        old: {status: succeeded, attempts: 1}
+        rejoin: succeeded
+        check: succeeded
+  - name: a tester that fails stops the round
+    mocks:
+      coder: {exit_code: 4}
+      old: {precondition: met, exit_code: 4}
+      rejoin: {precondition: met}
+      check: {precondition: met}
+    expect:
+      status: failed
+      steps:
+        old: {attempts: 1}
+        rejoin: {status: aborted, attempts: 0}
+        check: {status: aborted, attempts: 0}

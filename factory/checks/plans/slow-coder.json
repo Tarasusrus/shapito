@@ -1,0 +1,25 @@
+[
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "/work/calc.py"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "sleep 25",
+   "description": "x"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

@@ -1,0 +1,12 @@
+{
+ "program": "command",
+ "model": null,
+ "tools": [],
+ "must_call": [],
+ "delivers": [],
+ "minutes": 5,
+ "command": "set -e; n=0; for t in test_*.py; do [ -f \"$t\" ] || continue; echo \"== $t\"; python3 \"$t\"; n=$((n+1)); done; [ $n -gt 0 ] || { echo \"no tests: nothing shows that it works\"; exit 1; }",
+ "instruction": null,
+ "practices": [],
+ "here": ""
+}

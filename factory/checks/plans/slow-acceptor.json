@@ -1,0 +1,23 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "stage tests"
+  }
+ },
+ {
+  "tool": "run",
+  "input": {
+   "command": "ls"
+  }
+ },
+ {
+  "tool": "run",
+  "input": {
+   "command": "sleep 25"
+  }
+ },
+ {
+  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"report\": \"VERDICT: accept\"}"
+ }
+]

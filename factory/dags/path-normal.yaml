@@ -1,0 +1,34 @@
+type: graph
+working_dir: "@FACTORY@"
+env: [{SHAPITO_HOME: "@HOME@"}]
+params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}]
+handler_on:
+  wait: {run: './notify.sh "The work is ready, your decision is needed"'}
+  failure: {run: './notify.sh "The work stopped, a person is needed"'}
+steps:
+  - id: order
+    run: test "${FAKE}" = 1 || python3 order.py need ${RUN} path-normal
+  - id: plan
+    depends: [order]
+    run: ./go.sh ${RUN} planner
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+  - id: said
+    depends: [plan]
+    run: python3 said.py ${RUN}
+  - id: rounds
+    depends: [said]
+    action: dag.run
+    with: {dag: round, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}"}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, on_limit: fail, interval_sec: 1}
+  - id: gate
+    depends: [rounds]
+    run: python3 merge.py ${RUN} gate
+  - id: owner
+    depends: [gate]
+    action: human.task
+    with:
+      prompt: "Accept the result?"
+      push_back: {rewind_to: said, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong"}}}}
+  - id: deliver
+    depends: [owner]
+    run: python3 merge.py ${RUN} deliver

@@ -1,0 +1,30 @@
+type: graph
+working_dir: "@FACTORY@"
+env: [{SHAPITO_HOME: "@HOME@"}]
+params: [{name: RUN, default: x}, {name: FAKE, default: "1"}, {name: TASK, default: ""}, {name: BASE, default: project}]
+steps:
+  - id: coder
+    run: ./go.sh ${RUN} coder
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    continue_on: {exit_code: [4], mark_success: true}
+  - id: old
+    depends: [coder]
+    preconditions: [{condition: "test $(./last.sh ${RUN} coder) = old-tests"}]
+    run: ./go.sh ${RUN} tester-old
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    continue_on: {skipped: true}
+  - id: rejoin
+    depends: [old]
+    preconditions: [{condition: "test $(./last.sh ${RUN} coder) = old-tests"}]
+    run: python3 rejoin.py ${RUN}
+    continue_on: {skipped: true}
+  - id: check
+    depends: [rejoin]
+    preconditions: [{condition: "test $(./last.sh ${RUN} coder) = done"}]
+    run: ./go.sh ${RUN} check
+    continue_on: {exit_code: [5], mark_success: true}
+  - id: acceptor
+    depends: [check]
+    preconditions: [{condition: "test $(./last.sh ${RUN} check) = done"}]
+    run: ./go.sh ${RUN} acceptor
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}

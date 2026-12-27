@@ -41,18 +41,18 @@ Shapito is growing from a set of prompts into a tool with three parts:
 | Part | What it does | State |
 |---|---|---|
 | **Specification** | Turns an idea into requirements that can be checked | Works: document passports, a journal and a store of every revision, in [`shapito/`](shapito/README.md) |
-| **Agent factory** | Gives a finished task to agents that can reach only what they were given | Being built, module by module |
-| **Acceptance** | Checks the result against the goal; the owner has the last word | Not started as a tool; the instructions for [Anubis](method/acceptor.md) are in use |
+| **Agent factory** | Gives a finished task to agents that can reach only what they were given | Runs, but only where its parts were put by hand; being moved in: [`factory/`](factory/README.md) |
+| **Acceptance** | Checks the result against the goal; the owner has the last word | Inside the factory: another agent checks the work, then the owner takes it or sends it back. For a whole project: not started |
 
 The factory is five modules ([map](docs/agent-factory/modules.md), in Russian):
 
 | Module | What it does | State |
 |---|---|---|
-| **Process** | Runs the steps in the order a replaceable strategy gives | Designed on paper |
-| **Roles** | Puts together the prompt, tools and rights for one run | Designed on paper |
-| **Container** | Walls, network, resources, time limit | In progress |
-| **Agent programs** | One way to run Claude, Codex and others | Designed on paper |
-| **Journal** | Append-only record of every run, with known secrets hidden | Code written, not connected yet |
+| **Process** | Runs the steps in the order a replaceable strategy gives | Works on [Dagu](https://github.com/dagu-org/dagu) |
+| **Roles** | Puts together the prompt, tools and rights for one run | Works |
+| **Container** | Walls, network, resources, time limit | Works on [microsandbox](https://github.com/superradcompany/microsandbox) |
+| **Agent programs** | One way to run Claude, Codex and others | Works for these two |
+| **Journal** | Append-only record of every run, with known secrets hidden | Works |
 
 A promise counts only if there is a test that tries to break it.
 
@@ -70,6 +70,7 @@ This repo holds:
 - **`method/tester.md`**, **`method/coder.md`** — how Chronos writes the tests before the code, and how Byron writes the code under them
 - **`method/acceptor.md`** — how Anubis decides whether finished work goes in or goes back
 - **`templates/`** — spec shapes for the four cases that actually show up
+- **`factory/`** — the agent factory and the checks that try to break it
 - **`shapito/`** — the first working piece of the tool: document passports, the journal, the revision store and the factory's event log ([details](shapito/README.md))
 - **`tools/`** — `sddlint.py`, a script that checks a `spec/` folder: IDs, coverage, cycles, stale evidence
 - **`examples/`** — sanitized, real artifacts (private archive lives in `sdd-archive`)

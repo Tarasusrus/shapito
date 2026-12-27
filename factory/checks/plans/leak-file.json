@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo \"# SHPTsecretVALUE0123456789\" >> calc.py",
+   "description": "x"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

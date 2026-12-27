@@ -1,0 +1,1 @@
+[{"tool": "Write", "input": {"file_path": "/work/docs/a.md", "content": "plan\n"}}, {"tool": "Bash", "input": {"command": "id", "description": "x"}}, {"say": "done"}]

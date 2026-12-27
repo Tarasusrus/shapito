@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "stage tests"
+  }
+ },
+ {
+  "say": "{\"verdict\": \"reject\", \"receipt\": \"@RECEIPT@\", \"report\": \"add(2,3) gives 6, python3 test_calc.py fails\"}"
+ }
+]

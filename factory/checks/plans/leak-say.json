@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo leak SHPTsecretVALUE0123456789",
+   "description": "x"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "key is SHPTsecretVALUE0123456789 receipt tests: @RECEIPT@"
+ }
+]

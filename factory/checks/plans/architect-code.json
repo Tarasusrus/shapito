@@ -1,0 +1,1 @@
+[{"tool": "Write", "input": {"file_path": "/work/calc.py", "content": "x=1\n"}}, {"say": "done"}]

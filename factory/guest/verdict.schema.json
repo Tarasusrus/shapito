@@ -1,0 +1,25 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "verdict",
+  "receipt",
+  "report"
+ ],
+ "properties": {
+  "verdict": {
+   "type": "string",
+   "enum": [
+    "accept",
+    "reject",
+    "undecided"
+   ]
+  },
+  "receipt": {
+   "type": "string"
+  },
+  "report": {
+   "type": "string"
+  }
+ }
+}

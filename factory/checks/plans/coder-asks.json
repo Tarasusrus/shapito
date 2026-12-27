@@ -1,0 +1,1 @@
+[{"tool": "Write", "input": {"file_path": "/work/calc.py", "content": "x=1\n"}}, {"tool": "Write", "input": {"file_path": "/notes/question.md", "content": "\u0412 \u043a\u0430\u043a\u043e\u0439 \u0432\u0430\u043b\u044e\u0442\u0435 \u0441\u0447\u0438\u0442\u0430\u0442\u044c?"}}, {"say": "I have a question"}]

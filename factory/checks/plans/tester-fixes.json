@@ -1,0 +1,1 @@
+[{"tool": "Write", "input": {"file_path": "/work/test_calc.py", "content": "from calc import add\nassert add(2, 3) == 5\n"}}, {"tool": "Write", "input": {"file_path": "/notes/tests.md", "content": "test_calc.py: the task says add"}}, {"tool": "Bash", "input": {"command": "stage tests", "description": "x"}}, {"say": "done receipt tests: @RECEIPT@"}]

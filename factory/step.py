@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""One step of the factory: role -> kit -> sandbox -> adapter -> journal.
+step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
+import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import journal_read as trace, limits, rules, order as door, place
+F, MSB = place.F, place.MSB
+run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
+R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
+def log(kind, **k):
+    with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': role, 'event': kind, **k}, ensure_ascii=False) + '\n'); f.flush(); os.fsync(f.fileno())
+def end(code, outcome, **k):
+    if code == 4 and outcome != 'old-tests' and r.get('reads_notes'): judge('reject', k['why'])  # the author gets the reason
+    log('end', outcome=outcome, **k); print(json.dumps({'outcome': outcome, **k}, ensure_ascii=False)); sys.exit(code)
+def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
+def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
+if not proj.exists(): shutil.copytree(F / 'checks/projects' / os.environ.get('BASE', 'project'), proj); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start')
+# Roles: build the kit or refuse
+r = json.load(open(place.find('roles', f'{role}.json'))); T = json.load(open(F / 'tools.json'))
+nobody = sorted(set(r) - set(rules.RESTRICTIONS) - rules.FREE)
+if nobody and r['program'] != 'command': log('end', outcome='refused'); print(json.dumps({'outcome': 'refused', 'why': f'nobody holds these restrictions of the role: {nobody}'})); sys.exit(2)
+bad = [t for t in r['tools'] if t not in T] + [t for t in r['must_call'] if t not in r['tools']]
+texts = [str(F.parent / r['instruction'])] if r['instruction'] else []; texts += [str(place.find('practices', f'{p}.md')) for p in r['practices']]
+bad += [t for t in texts if not os.path.isfile(t) or not open(t).read().strip()]
+if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
+if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
+if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
+for who in r.get('reads_from', []):
+    if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here']] if r['here'] else []))
+native = [n for t in r['tools'] for n in T[t][r['program']]]
+# Sandbox
+host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
+name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
+shutil.copytree(F / 'guest', j / 'guest'); shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'))
+json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': r.get('command'), 'stages': {k: v['run'] for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges'))}, open(j / 'job.json', 'w'))
+if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
+CL = place.H / 'claude-limits.json'
+if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
+    try: lim = limits.codex(str(place.CODEX)) if r['program'] == 'codex' else json.loads(CL.read_text())
+    except Exception as e: lim = None; log('limits', program=r['program'], unknown=str(e)[:200])
+    if lim: log('limits', program=r['program'], windows=lim)
+    full = [w for w in lim or [] if w['used'] >= 95 and w['resets_at'] > time.time()]
+    if full: shutil.rmtree(job); end(2, 'refused', why=f"the {r['program']} limit is almost used up, it returns at " + time.strftime('%d.%m %H:%M', time.localtime(max(w['resets_at'] for w in full))))
+if host and not plan and r['program'] == 'codex':  # the real key stays outside: the guest gets a placeholder
+    a = json.load(open(place.CODEX / 'auth.json'))
+    os.environ['CODEX_TOKEN'] = a['tokens']['access_token']; a['tokens']['access_token'] = '@TOKEN@'; a['tokens']['refresh_token'] = 'not-here'; json.dump(a, open(j / 'auth.json', 'w'))
+if host and not plan and r['program'] == 'claude' and 'CLAUDE_CODE_OAUTH_TOKEN' not in os.environ:
+    os.environ['CLAUDE_CODE_OAUTH_TOKEN'] = place.claude_token()
+secrets = [os.environ[k] for k in ('CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_TOKEN', 'SHPT_TEST_SECRET') if os.environ.get(k)]
+for d in sorted(R.glob(f'[0-9]*-{role}')):  # a run whose factory died: say what it managed to do, once
+    if trace.state(d) == 'lost' and not (d / 'reported').exists():
+        t = trace.read(d); log('lost', run=d.name, calls=[c['tool'] for c in t['calls']], usage=t['usage']); (d / 'reported').touch()
+        old = json.load(open(d / 'run.json'))['containers']['agent']; shutil.rmtree(pathlib.Path('/private/tmp') / old, ignore_errors=True)
+        subprocess.run([MSB, 'rm', '-f', old], capture_output=True, env={**os.environ, **place.MSB_ENV})
+t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
+log('start', run=keep.name, program=r['program'], model=r['model'], granted=native)
+menv = {**os.environ, **place.MSB_ENV}
+net = ['--no-net'] if (plan and not os.environ.get('SHPT_PROBE_NET')) or not host else ['--tls-intercept', '--net-default-egress', 'deny', '--net-rule', f'allow@{host}:tcp:443', '--secret', {'claude': 'CLAUDE_CODE_OAUTH_TOKEN', 'codex': 'CODEX_TOKEN'}[r['program']] + '@' + host]
+argv = [str(MSB), 'run', '-q', '--stream', '-n', name, '-u', '0', '-m', '2G', '--max-duration', f"{int(r['minutes']*60)}s", *net, '--copy-dir', f'{j}:/job', '--mount-dir', f'{out}:/out', 'shpt-agents:latest', '--', 'python3', '/job/guest/entry.py']
+order = {'dir': str(keep), 'deadline_sec': int(r['minutes'] * 60), 'secrets': secrets, 'argv': argv, 'brief': f'{prompt}\n\n# Task\n\n{task}', 'info': {'role': role, 'role_digest': hashlib.sha256(prompt.encode()).hexdigest(), 'agent': r['program'], 'model': r['model'] or '', 'start_commit': git('rev-parse', 'HEAD').stdout.strip(), 'containers': {'agent': name}}}
+p = subprocess.run([place.RECORDER], input=json.dumps(order), capture_output=True, text=True, env=menv)
+sec = round(time.time() - t0, 1); subprocess.run([MSB, 'rm', '-f', name], capture_output=True, env=menv)
+if p.returncode == 90: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr[-300:])
+if p.returncode == 91: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr[-300:])
+t = trace.read(keep); calls, usage, text = t['calls'], t['usage'], t['text']
+if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='claude', windows=t['limits'])
+files = {f.name: f.read_bytes() for f in out.iterdir()}; shutil.rmtree(job)
+if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, usage=usage, why='the work contains a secret of the factory')
+(keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
+if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why='the sandbox stopped before the agent finished')
+E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
+head = git('rev-parse', 'HEAD').stdout.strip()
+if r['program'] == 'command':
+    tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output')[-1500:]
+    if E_['rc']: judge('reject', f"`{r['command']}` exit {E_['rc']}\n{tail}"); end(5, 'check-failed', version=head[:7], why=tail[-300:], sec=sec)
+    if r.get('passes_alone'): judge('accept', 'the check passed')  # paths without an acceptor: the owner decides
+    end(0, 'done', version=head[:7], sec=sec)
+if E_['rc']: end(3, 'broke', why=f"agent exit {E_['rc']}", **info)
+if (keep / 'question.md').exists() and not r.get('judges'):  # it does not guess: the owner answers, the work of this step is dropped
+    q = (keep / 'question.md').read_text().strip(); (R / 'question.md').write_text(q); end(6, 'asks', why=q, **info)
+did = {c['tool'] for c in calls}
+miss = [t for t in r['must_call'] if not did & set(T[t][r['program']])]
+if miss: end(4, 'refused-result', why=f'never called: {miss}', **info)
+# Receipts: the agent names the number it was given, the journal of the stage says the same, and nothing changed since
+L = [json.loads(l) for l in open(keep / 'receipts.jsonl')] if (keep / 'receipts.jsonl').exists() else []
+for l in L: log('receipt', **l)
+J = {}
+if r.get('judges'):  # the form is held by the program of the agent, the meaning is checked here
+    try: J = t['form'] or json.loads(text)
+    except ValueError: J = {}
+    if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
+    text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', '')
+old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
+old = old if any(p.name in old for d in r.get('must_not_touch', []) for p in proj.glob(d + '*')) else ''  # it must name a test that was there
+for st, v in r.get('stages', {}).items():
+    mine = [l for l in L if l['stage'] == st]; named = [l for l in mine if l['receipt'] in text]; last = named[-1] if named else {}
+    why = 'was never run' if not mine else 'was run, but its receipt is not in the report' if not named else ''
+    if not why and last['tree'] != E_['base' if J else 'tree']: why = 'was run on other files than the ones handed over'
+    if not why and (J.get('verdict', 'accept') == 'accept') and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
+    if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
+if r.get('judges'): E_['files'] = []  # a judge works on a throwaway copy
+alien = [f for f in E_['files'] if not any(f.startswith(d) for d in r['delivers']) or (any(f.startswith(d) for d in r.get('must_not_touch', [])) and (proj / f).exists())]
+if alien: end(4, 'refused-result', why=f'files outside the role: {alien}', **info)
+if old and last['rc']:  # the author says an old test contradicts the task. The tester decides, without seeing this work; it waits aside
+    shutil.copy(keep / 'patch', R / 'waiting.patch'); (R / f'notes-{role}.md').write_text(old); end(4, 'old-tests', why=old[:600], **info)
+told = (keep / 'notes.md').read_text() if (keep / 'notes.md').exists() else ''
+mine = [f for f in E_['files'] if any(f.startswith(d) for d in r.get('explains', [])) and (proj / f).exists()]
+silent = [f for f in mine if not re.search(r'(?<![\w./-])' + re.escape(f) + r'(?![\w-]|\.\w)', told)]
+if silent: end(4, 'refused-result', why=f'changed or deleted without a word in the notes: {silent}', **info)
+if mine: log('old-files', changed=[f for f in mine if 'deleted file mode' not in (keep / 'patch').read_text().split(f'diff --git a/{f} b/{f}\n')[1].split('\n')[0]], deleted=[f for f in mine if 'deleted file mode' in (keep / 'patch').read_text().split(f'diff --git a/{f} b/{f}\n')[1].split('\n')[0]])
+if E_['files']:
+    a = git('apply', '--index', str(keep / 'patch'))
+    if a.returncode: end(4, 'refused-result', why=a.stderr[-200:], **info)
+    git('commit', '-qm', f'{role}')
+if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{role}.md')
+if J: judge(J['verdict'], J.get('report', ''))
+end(0, 'done', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), files=E_['files'], **info)

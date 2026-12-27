@@ -1,0 +1,107 @@
+default_mock: {}
+cases:
+  - name: accepted at once
+    mocks:
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        architect: succeeded
+        tester: succeeded
+        rounds: {status: succeeded, attempts: 1}
+        gate: succeeded
+        owner: succeeded
+        deliver: succeeded
+        handler_on.wait: succeeded
+  - name: accepted on the third round
+    mocks:
+      rounds: {results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        rounds: {status: succeeded, attempts: 3}
+        deliver: succeeded
+  - name: three returns stop the work
+    mocks:
+      rounds: {results: [{condition: not_met}]}
+    expect:
+      status: failed
+      steps:
+        rounds: {status: failed, attempts: 3}
+        gate: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+        handler_on.failure: succeeded
+  - name: the gate refuses
+    mocks:
+      rounds: {results: [{condition: met}]}
+      gate: {exit_code: 1}
+    expect:
+      status: failed
+      steps:
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: architect breaks twice then works
+    mocks:
+      architect: {results: [{exit_code: 3}, {exit_code: 3}, {exit_code: 0}]}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        architect: {status: succeeded, attempts: 3}
+        deliver: succeeded
+  - name: architect breaks for good
+    mocks:
+      architect: {exit_code: 3}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        architect: {status: failed, attempts: 3}
+        tester: {status: aborted, attempts: 0}
+        rounds: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: architect is refused and not repeated
+    mocks:
+      architect: {exit_code: 4}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        architect: {status: failed, attempts: 1}
+        tester: {status: aborted, attempts: 0}
+        rounds: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: tester breaks twice then works
+    mocks:
+      tester: {results: [{exit_code: 3}, {exit_code: 3}, {exit_code: 0}]}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        tester: {status: succeeded, attempts: 3}
+        deliver: succeeded
+  - name: tester breaks for good
+    mocks:
+      tester: {exit_code: 3}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        tester: {status: failed, attempts: 3}
+        rounds: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: tester is refused and not repeated
+    mocks:
+      tester: {exit_code: 4}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        tester: {status: failed, attempts: 1}
+        rounds: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}

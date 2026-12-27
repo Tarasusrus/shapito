@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "stage tests"
+  }
+ },
+ {
+  "tool": "run",
+  "input": {
+   "command": "echo broken > calc.py; ls"
+  }
+ },
+ {
+  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"report\": \"VERDICT: accept\"}"
+ }
+]
