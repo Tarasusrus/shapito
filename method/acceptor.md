@@ -26,6 +26,9 @@ How
 What counts
 
 - An objection needs a scenario: what someone does, and what goes wrong. Without one it is taste. Leave it out.
+- Before you reject, ask who meets this case while using the work for its goal. If you cannot name an ordinary way it happens there, it is a remark,
+  even if the letter of the criterion covers it: absurd sizes, objects built to lie about themselves, wrong types nobody passes.
+  This does not soften anything that touches secrets, permissions, money or data that could be lost: there a hostile input is ordinary use.
 - An objection that breaks no criterion and no goal does not send the work back. Report it as a remark.
 - An objection to code sends the work back only with a test or a command that fails. A race or a leak you could not reproduce goes to the owner: list it
   under the remarks and mark it "for the owner".
