@@ -31,7 +31,7 @@ def run(roles, breach):
         for name, value in files.items():
             text = value if isinstance(value, str) else json.dumps(value)
             (root / name).write_text(text, encoding="utf-8")
-        return subprocess.run([sys.executable, str(SCRIPT)], cwd=tmp,
+        return subprocess.run([sys.executable, str(SCRIPT), "."], cwd=tmp,
                               capture_output=True, encoding="utf-8")
 
 

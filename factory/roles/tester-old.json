@@ -15,11 +15,11 @@
  "minutes": 10,
  "instruction": "method/tester.md",
  "practices": [],
- "here": "The project is /work. Its tests are files test_*.py in /work, each run as python3 test_X.py. Only the Python standard library is there, no network. You are called for one thing: the coder says that a test that was there contradicts the task; their note is below the task. Their code is finished and waits aside, you do not see it. Look only at the tests they name and at others that contradict the same words of the task. If the task really says otherwise, correct the test so that it demands what the task says, or delete it if the behaviour is gone. If the task does not say so, leave the test as it is. Write no other tests: the coder has written them. Name every test file you changed or deleted in /notes/tests.md with the reason and the words of the task, otherwise the work is refused. Then run the command `stage tests` once: it runs all the tests and gives a receipt. It must end with an error now, because the code is not there. Name the receipt in your final message. If you change anything after that, run it again.",
+ "here": "The project is /work. Its tests are files test_*.py in /work, each run as python3 test_X.py. Only the Python standard library is there, no network. You are called for one thing: the coder says that a test that was there contradicts the task; their note is below the task. Their code is finished and waits aside, you do not see it. Look only at the tests they name and at others that contradict the same words of the task. If the task really says otherwise, correct the test so that it demands what the task says, or delete it if the behaviour is gone. If the task does not say so, leave the test as it is. Write no other tests: the coder has written them. Name every test file you changed or deleted in /notes/tests.md with the reason and the words of the task, otherwise the work is refused. Then run the command `stage tests` once: it runs all the tests and gives a receipt. Whether it passes or not does not matter now, because the code is not there. Name the receipt in your final message. If you change anything after that, run it again.",
  "stages": {
   "tests": {
    "run": "set -e; n=0; for t in test_*.py; do [ -f \"$t\" ] || continue; echo \"== $t\"; python3 \"$t\"; n=$((n+1)); done; [ $n -gt 0 ] || { echo \"no tests: nothing shows that it works\"; exit 1; }",
-   "must": "fail"
+   "must": "any"
   }
  },
  "explains": [

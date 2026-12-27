@@ -8,4 +8,4 @@ while :; do
  i=$((i+1)); [ $i -gt 4 ] && { echo "Слишком много вопросов, остановился."; exit 3; }
  g=orders/$n-$i.json; python3 "$F/talk.py" talk $g --after $f runs/$id/question.md || exit $?; f=$g
 done
-[ $rc = 0 ] && echo "Готово, посмотри результат: $PWD/runs/$id/project" || { echo "Не получилось."; cat /tmp/$id.start; exit $rc; }
+[ $rc = 0 ] && echo "Работа сделана и ждёт твоего решения. Посмотреть: $PWD/runs/$id/project" || { echo "Не получилось."; cat /tmp/$id.start; exit $rc; }

@@ -45,8 +45,9 @@ if job['stages']:
     threading.Thread(target=stage.serve, args=(job['stages'],), daemon=True).start(); time.sleep(.1)
 rc = subprocess.run(cmd, input=job['task'], text=True, env=env, **A).returncode  # its output goes straight to the recorder outside
 subprocess.run(['pkill', '-9', '-u', '1500'])
-git('add', '-A'); names = git('diff', '--cached', '--name-only', '--no-renames').stdout.split('\n')[:-1]
-open('/out/patch', 'w').write(git('diff', '--cached', '--binary', '--no-renames').stdout)
+git('add', '-A'); raw = subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', 'diff', '--cached', '--name-status', '-z', '--no-renames'], capture_output=True).stdout.decode(errors='surrogateescape').split('\0')[:-1]
+names, gone = raw[1::2], [f for s, f in zip(raw[::2], raw[1::2]) if s == 'D']
+open('/out/patch', 'wb').write(subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', 'diff', '--cached', '--binary', '--no-renames'], capture_output=True).stdout)  # bytes: line ends and encodings are not ours
 import glob
 own = ('question.md', 'old-tests.md')  # these go to the factory by their names, the rest is one text
 for f in own:
@@ -54,5 +55,5 @@ for f in own:
     if os.path.isfile(p) and not os.path.islink(p) and (t := open(p, errors='replace').read(4000)).strip(): open('/out/' + f, 'w').write(t)
 n = [open(f, errors='replace').read()[:20000] for f in sorted(glob.glob('/notes/*.md')) if os.path.basename(f) not in own and os.path.isfile(f) and not os.path.islink(f)]
 if n: open('/out/notes.md', 'w').write('\n\n'.join(n))
-json.dump({'rc': rc, 'files': names, 'tree': stage.tree(), 'base': base}, open('/out/end.json', 'w'))
+json.dump({'rc': rc, 'files': names, 'deleted': gone, 'tree': stage.tree(), 'base': base}, open('/out/end.json', 'w'))
 if job['fake']: srv.kill()

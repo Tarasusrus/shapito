@@ -23,6 +23,7 @@ texts = [str(F.parent / r['instruction'])] if r['instruction'] else []; texts +=
 bad += [t for t in texts if not os.path.isfile(t) or not open(t).read().strip()]
 if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
 if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
+if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sent it back and said this. It is a part of the task and stands above what was said before:\n' + (R / 'owner-said.md').read_text()
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
@@ -42,8 +43,7 @@ if host and not plan:  # do not start what the subscription will cut in the midd
     full = [w for w in lim or [] if w['used'] >= 95 and w['resets_at'] > time.time()]
     if full: shutil.rmtree(job); end(2, 'refused', why=f"the {r['program']} limit is almost used up, it returns at " + time.strftime('%d.%m %H:%M', time.localtime(max(w['resets_at'] for w in full))))
 if host and not plan and r['program'] == 'codex':  # the real key stays outside: the guest gets a placeholder
-    a = json.load(open(place.CODEX / 'auth.json'))
-    os.environ['CODEX_TOKEN'] = a['tokens']['access_token']; a['tokens']['access_token'] = '@TOKEN@'; a['tokens']['refresh_token'] = 'not-here'; json.dump(a, open(j / 'auth.json', 'w'))
+    a, os.environ['CODEX_TOKEN'] = place.codex_login(); json.dump(a, open(j / 'auth.json', 'w'))
 if host and not plan and r['program'] == 'claude' and 'CLAUDE_CODE_OAUTH_TOKEN' not in os.environ:
     os.environ['CLAUDE_CODE_OAUTH_TOKEN'] = place.claude_token()
 secrets = [os.environ[k] for k in ('CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_TOKEN', 'SHPT_TEST_SECRET') if os.environ.get(k)]
@@ -90,16 +90,17 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
     text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', '')
+def theirs(f): return (proj / f).exists() and set(git('log', '--format=%s', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]}  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
-old = old if any(p.name in old for d in r.get('must_not_touch', []) for p in proj.glob(d + '*')) else ''  # it must name a test that was there
+old = old if any(p.name in old for d in r.get('must_not_touch', []) for p in proj.glob(d + '*') if theirs(p.name)) else ''  # it must name a test that was there
 for st, v in r.get('stages', {}).items():
     mine = [l for l in L if l['stage'] == st]; named = [l for l in mine if l['receipt'] in text]; last = named[-1] if named else {}
     why = 'was never run' if not mine else 'was run, but its receipt is not in the report' if not named else ''
     if not why and last['tree'] != E_['base' if J else 'tree']: why = 'was run on other files than the ones handed over'
-    if not why and (J.get('verdict', 'accept') == 'accept') and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
+    if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
 if r.get('judges'): E_['files'] = []  # a judge works on a throwaway copy
-alien = [f for f in E_['files'] if not any(f.startswith(d) for d in r['delivers']) or (any(f.startswith(d) for d in r.get('must_not_touch', [])) and (proj / f).exists())]
+alien = [f for f in E_['files'] if not any(f.startswith(d) for d in r['delivers']) or (any(f.startswith(d) for d in r.get('must_not_touch', [])) and theirs(f))]
 if alien: end(4, 'refused-result', why=f'files outside the role: {alien}', **info)
 if old and last['rc']:  # the author says an old test contradicts the task. The tester decides, without seeing this work; it waits aside
     shutil.copy(keep / 'patch', R / 'waiting.patch'); (R / f'notes-{role}.md').write_text(old); end(4, 'old-tests', why=old[:600], **info)
@@ -107,11 +108,11 @@ told = (keep / 'notes.md').read_text() if (keep / 'notes.md').exists() else ''
 mine = [f for f in E_['files'] if any(f.startswith(d) for d in r.get('explains', [])) and (proj / f).exists()]
 silent = [f for f in mine if not re.search(r'(?<![\w./-])' + re.escape(f) + r'(?![\w-]|\.\w)', told)]
 if silent: end(4, 'refused-result', why=f'changed or deleted without a word in the notes: {silent}', **info)
-if mine: log('old-files', changed=[f for f in mine if 'deleted file mode' not in (keep / 'patch').read_text().split(f'diff --git a/{f} b/{f}\n')[1].split('\n')[0]], deleted=[f for f in mine if 'deleted file mode' in (keep / 'patch').read_text().split(f'diff --git a/{f} b/{f}\n')[1].split('\n')[0]])
+if mine: log('old-files', changed=[f for f in mine if f not in E_['deleted']], deleted=[f for f in mine if f in E_['deleted']])
 if E_['files']:
     a = git('apply', '--index', str(keep / 'patch'))
     if a.returncode: end(4, 'refused-result', why=a.stderr[-200:], **info)
-    git('commit', '-qm', f'{role}')
+    git('commit', '-qm', role.split('-')[0])
 if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{role}.md')
 if J: judge(J['verdict'], J.get('report', ''))
 end(0, 'done', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), files=E_['files'], **info)

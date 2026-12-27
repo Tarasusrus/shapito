@@ -4,10 +4,13 @@
 """
 import json
 import pathlib
+import place
 import sys
 
 TOOLS = {"read": "чтение", "write": "запись", "run": "запуск команд"}
-OUTCOMES = {"pass": "проверка должна пройти", "fail": "проверка должна закончиться ошибкой"}
+# with a folder as an argument both are taken from it
+ROLES, TRIED = (pathlib.Path(sys.argv[1]),) * 2 if __name__ == "__main__" and len(sys.argv) > 1 else (place.F, place.H)
+OUTCOMES = {"pass": "проверка должна пройти", "fail": "проверка должна закончиться ошибкой", "any": "проверку нужно запустить, исход любой"}
 
 
 def tools(names):
@@ -83,7 +86,7 @@ def load(path):
 
 
 def load_roles():
-    roles = {path.stem: load(path) for path in sorted(pathlib.Path("roles").glob("*.json"))}
+    roles = {path.stem: load(path) for path in sorted((ROLES / "roles").glob("*.json"))}
     if not roles:
         raise BadInput("roles: нет ни одного файла роли")
     roles = {role: data for role, data in roles.items() if data.get("program") != "command"}  # there is no agent in them to hold
@@ -110,7 +113,7 @@ def load_roles():
 def load_attempts():
     """Попытки нарушить, собранные по полю: "tools/claude" относится к tools."""
     attempts = {}
-    for key, entry in load(pathlib.Path("breach.json")).items():
+    for key, entry in load(TRIED / "breach.json").items():
         if not isinstance(entry, dict) or not isinstance(entry.get("held"), bool):
             raise BadInput(f"breach.json: в записи {key} нет ответа true или false в held")
         attempts.setdefault(key.split("/")[0], []).append(entry)
