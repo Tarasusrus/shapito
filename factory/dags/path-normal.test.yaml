@@ -20,14 +20,24 @@ cases:
       steps:
         rounds: {status: succeeded, attempts: 3}
         deliver: succeeded
-  - name: three returns stop the work
+  - name: after three returns the gate says whether there is something to show
     mocks:
       rounds: {results: [{condition: not_met}]}
     expect:
+      status: succeeded
+      steps:
+        rounds: {status: succeeded, attempts: 3}
+        gate: succeeded
+        owner: succeeded
+        deliver: succeeded
+  - name: nothing to show after three returns
+    mocks:
+      rounds: {results: [{condition: not_met}]}
+      gate: {exit_code: 1}
+    expect:
       status: failed
       steps:
-        rounds: {status: failed, attempts: 3}
-        gate: {status: aborted, attempts: 0}
+        rounds: {status: succeeded, attempts: 3}
         owner: {status: aborted, attempts: 0}
         deliver: {status: aborted, attempts: 0}
         handler_on.failure: succeeded

@@ -12,5 +12,5 @@
  "minutes": 10,
  "instruction": "method/architect.md",
  "practices": [],
- "here": "Put documents under /work/docs. Change nothing else in /work."
+ "here": "Put the design into a new document under /work/docs, named after the work; leave the documents that are there alone. Change nothing else in /work."
 }

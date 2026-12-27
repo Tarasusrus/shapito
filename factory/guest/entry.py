@@ -2,8 +2,8 @@
 import json, os, subprocess, sys, time, shutil
 job = json.load(open('/job/job.json')); schema = '/job/guest/verdict.schema.json'; os.makedirs('/out', exist_ok=True)
 A = dict(user=1500, group=1500, extra_groups=[], cwd='/work')
-env = {'HOME': '/home/agent', 'PATH': os.environ['PATH'], 'USER': 'agent', 'LANG': 'C.UTF-8', **{k: v for k, v in os.environ.items() if k in ('SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'CODEX_CA_CERTIFICATE')}}
-shutil.copytree('/job/src', '/work', dirs_exist_ok=True)
+env = {'HOME': '/home/agent', 'PATH': os.environ['PATH'], 'USER': 'agent', 'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', **{k: v for k, v in os.environ.items() if k in ('SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'CODEX_CA_CERTIFICATE')}}
+shutil.copytree('/job/src', '/work', dirs_exist_ok=True, symlinks=True)
 git = lambda *a, **k: subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', *a], capture_output=True, text=True, **k)
 subprocess.run(['git', 'init', '-q', '--bare', '/root/base.git']); git('add', '-A'); git('-c', 'user.name=f', '-c', 'user.email=f@f', 'commit', '-qm', 'base')
 os.makedirs('/notes'); subprocess.run(['chown', '-R', '1500:1500', '/work', '/notes'])

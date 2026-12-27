@@ -28,7 +28,8 @@ import termios
 import time
 import unicodedata
 
-REQUIRED = ("task", "for_whom", "done_when", "if_wrong", "importance", "urgency", "path", "why")
+REQUIRED = ("task", "for_whom", "done_when", "check", "if_wrong", "importance", "urgency", "path", "why")
+OPTIONAL = ("lowered", "red")  # red: why the check cannot pass before the work is done
 PATHS = ("strict", "answer", "normal", "light")
 STRENGTH = {"light": 1, "normal": 2, "strict": 3}  # "answer" is outside the scale
 MAX_BAD = 3
@@ -96,8 +97,10 @@ def order_problem(order, offered):
         if problem:
             return problem, field
     for field in order:
-        if field not in REQUIRED and field != "lowered":
+        if field not in REQUIRED and field not in OPTIONAL:
             return "unknown", field
+    if text_problem(order.get("red", "")) in ("type", "encoding"):
+        return text_problem(order["red"]), "red"
     lowered = text_problem(order.get("lowered", ""))
     if lowered in ("type", "encoding"):
         return lowered, "lowered"
@@ -127,7 +130,7 @@ FOR_AGENT = {
     "control": '"{field}" holds control characters or characters that change the direction of the '
                'text. Of these only a line break and a tab are allowed.',
     "unknown": 'The order has an unknown field "{field}". Allowed: ' + ", ".join(REQUIRED)
-               + ", and optionally lowered.",
+               + ", and optionally " + ", ".join(OPTIONAL) + ".",
     "path": '"path" must be exactly one of: ' + ", ".join(PATHS) + ".",
     "weaker": 'The path of the order is weaker than "{top}", which was already offered to the owner. '
               'Either offer "{top}" or say in the field "lowered" why the owner wanted less.',
@@ -139,6 +142,8 @@ FIELD_FOR_OWNER = {
     "task": "что нужно сделать",
     "for_whom": "для кого это",
     "done_when": "когда считать работу готовой",
+    "check": "какой командой проверить работу",
+    "red": "почему проверка сейчас не проходит",
     "if_wrong": "чем грозит ошибка",
     "importance": "насколько это важно",
     "urgency": "насколько это срочно",

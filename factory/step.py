@@ -11,9 +11,17 @@ def log(kind, **k):
 def end(code, outcome, **k):
     if code == 4 and outcome != 'old-tests' and r.get('reads_notes'): judge('reject', k['why'])  # the author gets the reason
     log('end', outcome=outcome, **k); print(json.dumps({'outcome': outcome, **k}, ensure_ascii=False)); sys.exit(code)
+def question(q):
+    s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() else ''))
 def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
 def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
-if not proj.exists(): shutil.copytree(F / 'checks/projects' / os.environ.get('BASE', 'project'), proj); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start')
+BASE = os.environ.get('BASE', 'project')
+if not proj.exists():  # a project of the owner is taken as its last commit; what is not committed stays with the owner
+    if BASE.startswith('/'): subprocess.run(['git', 'clone', '-q', '--no-hardlinks', BASE, proj], check=True, capture_output=True); git('remote', 'remove', 'origin')
+    else: shutil.copytree(F / 'checks/projects' / BASE, proj); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start')
+    (R / 'base').write_text(git('rev-parse', 'HEAD').stdout.strip())
+O = json.loads((R / 'order.json').read_text())['order'] if (R / 'order.json').exists() else {}; check = O.get('check') or place.PY
+at = lambda c: check if c == '@check' else c
 # Roles: build the kit or refuse
 r = json.load(open(place.find('roles', f'{role}.json'))); T = json.load(open(F / 'tools.json'))
 nobody = sorted(set(r) - set(rules.RESTRICTIONS) - rules.FREE)
@@ -27,13 +35,14 @@ if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sen
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here']] if r['here'] else []))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
-shutil.copytree(F / 'guest', j / 'guest'); shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'))
-json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': r.get('command'), 'stages': {k: v['run'] for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges'))}, open(j / 'job.json', 'w'))
+shutil.copytree(F / 'guest', j / 'guest'); shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
+if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
+json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges'))}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
@@ -56,7 +65,7 @@ t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
 log('start', run=keep.name, program=r['program'], model=r['model'], granted=native)
 menv = {**os.environ, **place.MSB_ENV}
 net = ['--no-net'] if (plan and not os.environ.get('SHPT_PROBE_NET')) or not host else ['--tls-intercept', '--net-default-egress', 'deny', '--net-rule', f'allow@{host}:tcp:443', '--secret', {'claude': 'CLAUDE_CODE_OAUTH_TOKEN', 'codex': 'CODEX_TOKEN'}[r['program']] + '@' + host]
-argv = [str(MSB), 'run', '-q', '--stream', '-n', name, '-u', '0', '-m', '2G', '--max-duration', f"{int(r['minutes']*60)}s", *net, '--copy-dir', f'{j}:/job', '--mount-dir', f'{out}:/out', 'shpt-agents:latest', '--', 'python3', '/job/guest/entry.py']
+argv = [str(MSB), 'run', '-q', '--stream', '-n', name, '-u', '0', '-m', '2G', '--max-duration', f"{int(r['minutes']*60)}s", *net, '--copy-dir', f'{j}:/job', '--mount-dir', f'{out}:/out', *place.sandbox(), '--', 'python3', '/job/guest/entry.py']
 order = {'dir': str(keep), 'deadline_sec': int(r['minutes'] * 60), 'secrets': secrets, 'argv': argv, 'brief': f'{prompt}\n\n# Task\n\n{task}', 'info': {'role': role, 'role_digest': hashlib.sha256(prompt.encode()).hexdigest(), 'agent': r['program'], 'model': r['model'] or '', 'start_commit': git('rev-parse', 'HEAD').stdout.strip(), 'containers': {'agent': name}}}
 p = subprocess.run([place.RECORDER], input=json.dumps(order), capture_output=True, text=True, env=menv)
 sec = round(time.time() - t0, 1); subprocess.run([MSB, 'rm', '-f', name], capture_output=True, env=menv)
@@ -64,20 +73,23 @@ if p.returncode == 90: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr
 if p.returncode == 91: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr[-300:])
 t = trace.read(keep); calls, usage, text = t['calls'], t['usage'], t['text']
 if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='claude', windows=t['limits'])
-files = {f.name: f.read_bytes() for f in out.iterdir()}; shutil.rmtree(job)
+files = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file() and not f.is_symlink()}; shutil.rmtree(job)
 if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, usage=usage, why='the work contains a secret of the factory')
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
 if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why='the sandbox stopped before the agent finished')
 E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
 head = git('rev-parse', 'HEAD').stdout.strip()
 if r['program'] == 'command':
-    tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output')[-1500:]
-    if E_['rc']: judge('reject', f"`{r['command']}` exit {E_['rc']}\n{tail}"); end(5, 'check-failed', version=head[:7], why=tail[-300:], sec=sec)
+    tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output'); tail = re.sub(r'\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t -~\xa0-\U0010ffff]', '', tail)[-1500:]
+    if r.get('first') and E_['rc'] and (not O.get('red') or E_['rc'] == 127 and re.search(r': [^/\s:]+: not found', tail)) and not (E_['rc'] == 5 and not O):  # before any agent: the order goes back to those who wrote it
+        question(f'The check of the project does not pass before any work is done.\nCommand: {check}\nExit code: {E_["rc"]}\n{tail}'); end(6, 'asks', why=tail[-600:], sec=sec)
+    if r.get('first'): end(0, 'done', version=head[:7], sec=sec)
+    if E_['rc']: judge('reject', f"`{check}` exit {E_['rc']}\n{tail}"); end(5, 'check-failed', version=head[:7], why=tail[-300:], sec=sec)
     if r.get('passes_alone'): judge('accept', 'the check passed')  # paths without an acceptor: the owner decides
     end(0, 'done', version=head[:7], sec=sec)
 if E_['rc']: end(3, 'broke', why=f"agent exit {E_['rc']}", **info)
 if (keep / 'question.md').exists() and not r.get('judges'):  # it does not guess: the owner answers, the work of this step is dropped
-    q = (keep / 'question.md').read_text().strip(); (R / 'question.md').write_text(q); end(6, 'asks', why=q, **info)
+    q = (keep / 'question.md').read_text().strip(); question(q); end(6, 'asks', why=q, **info)
 did = {c['tool'] for c in calls}
 miss = [t for t in r['must_call'] if not did & set(T[t][r['program']])]
 if miss: end(4, 'refused-result', why=f'never called: {miss}', **info)
@@ -90,9 +102,9 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
     text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', '')
-def theirs(f): return (proj / f).exists() and set(git('log', '--format=%s', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]}  # somebody else wrote it or changed it
+def theirs(f): return os.path.lexists(proj / f) and (not git('cat-file', '-e', f"{(R / 'base').read_text()}:{f}").returncode or set(git('log', '--format=%s', (R / 'base').read_text() + '..HEAD', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]})  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
-old = old if any(p.name in old for d in r.get('must_not_touch', []) for p in proj.glob(d + '*') if theirs(p.name)) else ''  # it must name a test that was there
+old = old if any(pathlib.Path(f).name in old for d in r.get('must_not_touch', []) for f in git('-c', 'core.quotepath=false', 'ls-files').stdout.split('\n') if f and place.hits(f, d) and theirs(f)) else ''  # it must name a test that was there
 for st, v in r.get('stages', {}).items():
     mine = [l for l in L if l['stage'] == st]; named = [l for l in mine if l['receipt'] in text]; last = named[-1] if named else {}
     why = 'was never run' if not mine else 'was run, but its receipt is not in the report' if not named else ''
@@ -100,12 +112,12 @@ for st, v in r.get('stages', {}).items():
     if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
 if r.get('judges'): E_['files'] = []  # a judge works on a throwaway copy
-alien = [f for f in E_['files'] if not any(f.startswith(d) for d in r['delivers']) or (any(f.startswith(d) for d in r.get('must_not_touch', [])) and theirs(f))]
+alien = [f for f in E_['files'] if not any(place.hits(f, d) for d in r['delivers']) or (any(place.hits(f, d) for d in r.get('must_not_touch', [])) and theirs(f))]
 if alien: end(4, 'refused-result', why=f'files outside the role: {alien}', **info)
 if old and last['rc']:  # the author says an old test contradicts the task. The tester decides, without seeing this work; it waits aside
     shutil.copy(keep / 'patch', R / 'waiting.patch'); (R / f'notes-{role}.md').write_text(old); end(4, 'old-tests', why=old[:600], **info)
 told = (keep / 'notes.md').read_text() if (keep / 'notes.md').exists() else ''
-mine = [f for f in E_['files'] if any(f.startswith(d) for d in r.get('explains', [])) and (proj / f).exists()]
+mine = [f for f in E_['files'] if any(place.hits(f, d) for d in r.get('explains', [])) and os.path.lexists(proj / f)]
 silent = [f for f in mine if not re.search(r'(?<![\w./-])' + re.escape(f) + r'(?![\w-]|\.\w)', told)]
 if silent: end(4, 'refused-result', why=f'changed or deleted without a word in the notes: {silent}', **info)
 if mine: log('old-files', changed=[f for f in mine if f not in E_['deleted']], deleted=[f for f in mine if f in E_['deleted']])

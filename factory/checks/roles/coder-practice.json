@@ -18,16 +18,16 @@
  "practices": [
   "example"
  ],
- "here": "The project is /work. You may add test files, but not change the ones that were there: such work is refused. Tests are files test_*.py in /work, plain asserts without pytest, each run as python3 test_X.py. The factory runs them all. Only the Python standard library is there, no network. When the work is ready, run the command `stage tests`: it runs them all and gives a receipt. Name the receipt in your final message, the report. If you change anything after that, run it again: a receipt is good only for the files it saw. If a test that was there contradicts the task, leave it, finish the work, run the stage all the same, and write to /notes/old-tests.md which test in which file it is and which words of the task it contradicts. The tester will decide, your work will wait.",
+ "here": "The project is /work. You may add test files, but not change the ones that were there: such work is refused. Write tests the way the project already does. The factory checks the project with this command: @CHECK@. Go and Python with their standard libraries are there, no network. When the work is ready, run the command `stage tests`: it runs them all and gives a receipt. Name the receipt in your final message, the report. If you change anything after that, run it again: a receipt is good only for the files it saw. If a test that was there contradicts the task, leave it, finish the work, run the stage all the same, and write to /notes/old-tests.md which test in which file it is and which words of the task it contradicts. The tester will decide, your work will wait.",
  "reads_from": [
   "tester"
  ],
  "must_not_touch": [
-  "test_"
+  "@tests"
  ],
  "stages": {
   "tests": {
-   "run": "set -e; n=0; for t in test_*.py; do [ -f \"$t\" ] || continue; echo \"== $t\"; python3 \"$t\"; n=$((n+1)); done; [ $n -gt 0 ] || { echo \"no tests: nothing shows that it works\"; exit 1; }",
+   "run": "@check",
    "must": "pass"
   }
  }

@@ -1,15 +1,26 @@
 """Where everything lies. The code is in the repository; runs, orders, programs and sandboxes are in the home of the factory, never in the repository."""
-import base64, json, os, pathlib, subprocess, sys, time
+import base64, json, os, pathlib, re, subprocess, sys, time
 F = pathlib.Path(__file__).resolve().parent
 H = pathlib.Path(os.environ.get('SHAPITO_HOME') or '~/.shapito/factory').expanduser().resolve()
 RUNS, ORDERS, MSB, RECORDER = H / 'runs', H / 'orders', H / 'bin/msb', H / 'bin/recorder'
 MSB_ENV = {'MSB_HOME': str(H / 'msb')}
+def sandbox():
+    """What every sandbox starts from: made once by setup.sh."""
+    return ['--from-snapshot', (H / 'sandbox').read_text().strip(), '-e', 'PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin']
 CODEX = pathlib.Path(os.environ.get('SHPT_CODEX_HOME') or '~/.codex-shapito').expanduser()
 def find(kind, name):
     """Roles and practices for the checks exist only while the checks run."""
     f = F / kind / name
     return F / 'checks' / kind / name if not f.exists() and os.environ.get('SHPT_CHECKS') == '1' else f
+# for the checks of the factory itself: an order names the check of its project
+PY = """find . -name 'test_*.py' -not -path '*/node_modules/*' -not -path '*/.*' | sort > /tmp/tests.$$; n=0; while IFS= read -r t; do echo "== $t"; (cd "$(dirname "$t")" && python3 "$(basename "$t")" < /dev/null) || exit 1; n=$((n+1)); done < /tmp/tests.$$; [ $n -gt 0 ] || { echo "no tests: nothing shows that it works"; exit 5; }"""
+TESTS = re.compile(r'(^|/)(test_[^/]*|tests?[.](py|[cm]?[jt]sx?)|conftest[.]py|[^/]*(_test|[.]test|[.]spec)[.][^/]+)$|(^|/)(tests?|__tests__|testdata)/')
+def hits(f, rule):
+    """A rule about files is the beginning of a path, or @tests: whatever the project calls tests."""
+    return bool(TESTS.search(f)) if rule == '@tests' else f.startswith(rule)
 def claude_token(): return subprocess.run(['security', 'find-generic-password', '-s', 'shapito-claude', '-w'], capture_output=True, text=True, check=True).stdout.strip()
+def logged_in(who):
+    return (CODEX / 'auth.json').exists() if who == 'codex' else subprocess.run(['security', 'find-generic-password', '-s', 'shapito-claude'], capture_output=True).returncode == 0
 def codex_login():
     """What the program in the sandbox needs to believe it is logged in, and the real key apart. No e-mail, no name, no signature, no other keys."""
     t = json.load(open(CODEX / 'auth.json'))['tokens']; b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
@@ -22,5 +33,6 @@ def dags(to=None):
     for d in F.glob('dags/*.yaml'):
         t = d.read_text().replace('@FACTORY@', str(F)).replace('@HOME@', str(H)); o = to / d.name
         if d.name.endswith('.test.yaml') and to == H / 'dagu/dags': continue
+        if to != H / 'dagu/dags': t = re.sub(r'(?m)^queue:.*\n', '', t)  # `dagu test` cannot read a queue named after the run
         if not o.exists() or o.read_text() != t: tmp = o.with_name(f'.{o.name}.{os.getpid()}'); tmp.write_text(t); tmp.replace(o)
 if __name__ == '__main__': dags(*sys.argv[1:])

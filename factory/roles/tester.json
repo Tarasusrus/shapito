@@ -10,19 +10,19 @@
   "run"
  ],
  "delivers": [
-  "test_"
+  "@tests"
  ],
  "minutes": 10,
  "instruction": "method/tester.md",
  "practices": [],
- "here": "The project is /work. Its tests are files test_*.py in /work, plain asserts without pytest, each run as python3 test_X.py. Only the Python standard library is there, no network. All tests of the project are yours: add, change and delete them. Every test file that was there and that you changed or deleted must be named in tests.md with the reason, otherwise the work is refused. Put tests.md into /notes, not into the project. When the tests are ready, run the command `stage tests`: it runs them all and gives a receipt. It must end with an error now, because the behaviour does not exist yet. Name the receipt in your final message. If you change anything after that, run it again.",
+ "here": "The project is /work. Write tests the way the project already does. The factory checks the project with this command: @CHECK@. Go and Python with their standard libraries are there, no network. All tests of the project are yours: add, change and delete them. Every test file that was there and that you changed or deleted must be named in tests.md with the reason, otherwise the work is refused. Put tests.md into /notes, not into the project. When the tests are ready, run the command `stage tests`: it runs them all and gives a receipt. It must end with an error now, because the behaviour does not exist yet. Name the receipt in your final message. If you change anything after that, run it again.",
  "stages": {
   "tests": {
-   "run": "set -e; n=0; for t in test_*.py; do [ -f \"$t\" ] || continue; echo \"== $t\"; python3 \"$t\"; n=$((n+1)); done; [ $n -gt 0 ] || { echo \"no tests: nothing shows that it works\"; exit 1; }",
+   "run": "@check",
    "must": "fail"
   }
  },
  "explains": [
-  "test_"
+  "@tests"
  ]
 }

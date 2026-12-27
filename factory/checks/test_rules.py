@@ -107,6 +107,15 @@ def test_bad_input_passes_silently_or_with_traceback():
         assert all(word in done.stderr for word in words), done.stderr
 
 
+def test_what_the_project_calls_tests():
+    sys.path.insert(0, str(SCRIPT.parent))
+    import place
+    for f in ("test.js", "test.py", "tests.py", "conftest.py", "a/conftest.py", "test_a.py", "a_test.go", "a.test.ts", "a.spec.js", "tests/a.py", "a/testdata/x"):
+        assert place.hits(f, "@tests"), f
+    for f in ("contest.py", ".github/workflows/test.yml", "docs/test.md", "config/test.json", "latest.js", "testing.md", "attests/a.py", "calc.py"):
+        assert not place.hits(f, "@tests"), f
+
+
 for name, test in list(globals().items()):
     if name.startswith("test_"):
         test()

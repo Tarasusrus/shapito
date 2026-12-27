@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""The only door for a person, run in the folder of their project: the talk, the yes, the work, a question on the way back, taking it or sending it back.
+shapito do          a new work
+shapito do NAME     go on with a work that was left"""
+import json, os, pathlib, re, subprocess, sys, time, place
+F, H = place.F, place.H; PYT = sys.executable
+os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
+def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
+def ask(q):
+    print(q, flush=True)
+    b = b''  # byte by byte: what comes after this line belongs to the talk
+    while (c := os.read(0, 1)) not in (b'', b'\n'): b += c
+    if c or b: return b.decode(errors='replace').strip()
+    sys.exit('Разговор прервался. Работа ' + (run and f'ждёт тебя: shapito do {run}' or 'не начата.'))
+def yes(a): return a.lower().rstrip('.!').strip() == 'да'
+def events(run): return [json.loads(l) for l in open(place.RUNS / run / 'journal.jsonl')]
+def dagu(*a): return subprocess.run(['dagu', *a], capture_output=True, text=True)
+def state(run, dag):
+    p = dagu('status', f'--run-id={run}', dag); m = re.search(r'(?m)^([A-Za-z][A-Za-z _]*?) - \d{4}-', p.stdout); return m.group(1).lower() if m else 'unknown'
+def told(run):
+    """Short: what was done, how it was checked, what is open, how long it took."""
+    e = events(run); R = place.RUNS / run
+    last = lambda *who: next((x for x in reversed(e) if x['role'] in who and x['event'] == 'end' and x['outcome'] in ('done', 'old-tests') and x.get('text')), {})  # a refused try is not what is shown
+    d = subprocess.run(['git', '-C', R / 'project', 'diff', '--stat', (R / 'base').read_text(), 'HEAD'], capture_output=True, text=True).stdout.strip().split('\n')
+    print('\nЧто изменилось:\n' + '\n'.join(d[-12:])); print('\nИсполнитель пишет:\n' + last('coder', 'coder-codex').get('text', 'ничего')[:900])
+    v = json.loads((R / 'verdict').read_text())['version']; a = last('acceptor', 'acceptor-claude'); a = a if a and v.startswith(a['version']) else {}  # what it said about another version is not about this one
+    if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + a.get('text', '')[:1500])
+    else: print('\nПроверил другой агент:\n' + a['text'][:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
+    u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
+def verdict(run): return json.loads((place.RUNS / run / 'verdict').read_text())['verdict']
+def accepted(run): return verdict(run) == 'accept'
+def wait(run, dag, was):
+    """Until the process stops by itself or waits for the person again."""
+    while True:
+        time.sleep(2); s = state(run, dag)
+        if s not in ('running', 'queued', 'not_started', 'unknown') and not (s == 'waiting' and len(events(run)) == was): return s
+def named():
+    if any(git('-C', project, 'var', x).returncode for x in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT')): sys.exit('Git не знает, от чьего имени сохранить готовую работу. Задай имя и почту: git config user.name и git config user.email.')
+def order(name, i): return place.ORDERS / (f'{name}-{i}.json' if i > 1 else f'{name}.json')
+def talk(*a):
+    rc = subprocess.run([PYT, F / 'talk.py', 'talk', *a]).returncode
+    if rc: sys.exit(rc)
+def start(name, i):
+    """Until the work goes without a question. Every question and every new yes is a new order."""
+    global run
+    while True:
+        run = f'{name}-{i}'; print(f'Работаю. Это займёт несколько минут, окно можно закрыть. Вернуться к работе: shapito do {run}', flush=True)
+        subprocess.run([PYT, F / 'order.py', 'start', run, order(name, i), project], capture_output=True, text=True, start_new_session=True)
+        if not question(): return
+        i += 1
+def question():
+    """The work came back with a question: talk it over from where the talk ended."""
+    q = place.RUNS / run / 'question.md'
+    if not q.exists(): return False
+    name, i = run.rsplit('-', 1); i = int(i)
+    if not order(name, i + 1).exists(): talk(order(name, i + 1), '--after', order(name, i), q)
+    return True
+run = None
+if len(sys.argv) > 1:
+    run = sys.argv[1]; name = run.rsplit('-', 1)[0]
+    if '/' in run or not (place.RUNS / run / 'project-path').exists(): sys.exit('Такой работы нет.')
+    project = os.environ['TALK_PROJECT'] = (place.RUNS / run / 'project-path').read_text(); named()
+    while (place.RUNS / run / 'question.md').exists():  # the last work of this talk is the one to go on with
+        n = int(run.rsplit('-', 1)[1]) + 1; question()
+        if (place.RUNS / f'{name}-{n}').exists(): run = f'{name}-{n}'
+        else: start(name, n)
+else:
+    p = git('rev-parse', '--show-toplevel')
+    if p.returncode: sys.exit('Это не git-проект. Открой папку проекта и запусти снова.')
+    project = os.environ['TALK_PROJECT'] = p.stdout.strip(); named()
+    if git('rev-parse', '-q', '--verify', 'HEAD').returncode: sys.exit('В проекте ещё нет ни одного коммита. Сделай первый и запусти снова.')
+    if not place.logged_in('claude'): sys.exit('Нет входа в Claude для Shapito: некому работать. Сделай его: shapito login')
+    if not place.logged_in('codex'): sys.exit('Нет входа в Codex для Shapito: некому проверять чужую работу. Сделай его: shapito login')
+    if git('status', '--porcelain').stdout: print('В проекте есть несохранённые в git изменения. Я их не трону, но в работу они не войдут.')
+    name = time.strftime('%m%d-%H%M%S'); place.ORDERS.mkdir(parents=True, exist_ok=True)
+    talk(order(name, 1)); start(name, 1)
+R = place.RUNS / run; dag = 'path-' + json.loads((R / 'order.json').read_text())['order']['path']
+if state(run, dag) == 'running': print('Работа ещё идёт, жду.', flush=True); wait(run, dag, len(events(run)))
+while True:
+    s = state(run, dag)
+    if (R / 'delivered').exists(): print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.'); sys.exit()
+    if s != 'waiting':
+        if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
+        e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
+        print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
+        if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
+        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', 'light' if dag == 'path-light' else 'rounds', '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
+        subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
+    how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
+    if not a: continue
+    was = len(events(run)); eng = subprocess.Popen(['dagu', 'scheduler'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        p = dagu('human-task', 'complete', dag, '-r', run, '--step', 'owner') if yes(a) else dagu('human-task', 'push-back', dag, '-r', run, '--step', 'owner', '--input', 'why=' + a)
+        if p.returncode: sys.exit('Не смог передать ответ: ' + p.stderr[-400:])
+        print('Принимаю.' if yes(a) else 'Возвращаю в работу.', flush=True); wait(run, dag, was)
+    finally: eng.terminate(); eng.wait()

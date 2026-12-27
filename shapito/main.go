@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/Tarasusrus/shapito/shapito/docs"
@@ -22,6 +24,8 @@ shapito approve ID -rev REV -as NAME
 shapito reject  ID -rev REV -reason TEXT -as NAME
 shapito status
 shapito ready   WORK
+shapito do      [NAME]     say what is needed in the folder of a git project, or go on with a work
+shapito login              logins of its own for the agents
 
 kinds: context research goal spec design plan report`
 
@@ -30,6 +34,27 @@ func main() {
 		fmt.Fprintln(os.Stderr, "shapito:", err)
 		os.Exit(1)
 	}
+}
+
+// factory hands the terminal over to a script of the factory, which is installed next to this program.
+func factory(script string, args []string) error {
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(filepath.Dir(filepath.Dir(exe)), "factory", script)
+	if _, err := os.Stat(path); err != nil {
+		return errors.New("the factory is not installed next to this program, see README")
+	}
+	by := map[string]string{".py": "python3", ".sh": "bash"}[filepath.Ext(path)]
+	full, err := exec.LookPath(by)
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(full, append([]string{by, path}, args...), os.Environ())
 }
 
 func run(args []string, dir string) error {
@@ -43,8 +68,13 @@ func run(args []string, dir string) error {
 	}
 	cmd, args := args[0], args[1:]
 	arg := ""
+	var first []string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		arg, args = args[0], args[1:]
+		first = []string{arg}
+	}
+	if script := map[string]string{"do": "ask.py", "login": "login.sh"}[cmd]; script != "" {
+		return factory(script, append(first, args...))
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	kind := fs.String("kind", "", "")

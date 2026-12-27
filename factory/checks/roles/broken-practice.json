@@ -23,6 +23,6 @@
   "tester"
  ],
  "must_not_touch": [
-  "test_"
+  "@tests"
  ]
 }

@@ -2,7 +2,7 @@
  {
   "tool": "run",
   "input": {
-   "command": "stage tests"
+   "command": "test -r /job/change.diff && ! test -w /job/change.diff && stage tests"
   }
  },
  {

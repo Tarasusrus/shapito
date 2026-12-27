@@ -22,16 +22,16 @@ cases:
         light: {status: succeeded, attempts: 3}
         rounds: {status: succeeded, attempts: 1}
         deliver: succeeded
-  - name: the acceptor does not help either
+  - name: the acceptor does not help either and there is nothing to show
     mocks:
       light: {results: [{condition: not_met}]}
       rounds: {precondition: met, results: [{condition: not_met}]}
+      gate: {exit_code: 1}
     expect:
       status: failed
       steps:
         light: {status: succeeded, attempts: 3}
-        rounds: {status: failed, attempts: 3}
-        gate: {status: aborted, attempts: 0}
+        rounds: {status: succeeded, attempts: 3}
         owner: {status: aborted, attempts: 0}
         deliver: {status: aborted, attempts: 0}
   - name: the gate refuses

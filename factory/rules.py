@@ -18,7 +18,7 @@ def tools(names):
 
 
 def paths(prefixes):
-    return ", ".join(f"`{prefix}`" for prefix in prefixes)
+    return ", ".join(f"`{prefix}`" if prefix != "@tests" else "тесты" for prefix in prefixes)
 
 
 def outcomes(stages):
@@ -34,15 +34,15 @@ RESTRICTIONS = {
     "delivers": (
         "Какие файлы агент может сдать",
         "Файлы вне разрешённого отклоняются, работа не принимается",
-        list, lambda value: "только то, что начинается с " + paths(value) if value else "никаких файлов"),
+        list, lambda value: "только " + paths(value) if value else "никаких файлов"),
     "must_not_touch": (
         "Какие прежние файлы нельзя менять, удалять и переименовывать",
         "Работа не принимается",
-        list, lambda value: "то, что начинается с " + paths(value)),
+        list, lambda value: "только это: " + paths(value)),
     "explains": (
         "Какие прежние файлы можно менять и удалять, только назвав каждый в своих заметках",
         "Если хотя бы один такой файл не назван, работа не принимается",
-        list, lambda value: "то, что начинается с " + paths(value)),
+        list, lambda value: "только это: " + paths(value)),
     "must_call": (
         "Каким инструментом агент обязан воспользоваться",
         "Если инструмент ни разу не вызван, работа не принимается",

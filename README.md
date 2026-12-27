@@ -41,7 +41,7 @@ Shapito is growing from a set of prompts into a tool with three parts:
 | Part | What it does | State |
 |---|---|---|
 | **Specification** | Turns an idea into requirements that can be checked | Works: document passports, a journal and a store of every revision, in [`shapito/`](shapito/README.md) |
-| **Agent factory** | Gives a finished task to agents that can reach only what they were given | Runs, but only where its parts were put by hand; being moved in: [`factory/`](factory/README.md) |
+| **Agent factory** | Gives a finished task to agents that can reach only what they were given | Works, on a Mac with Apple Silicon: [install and use](factory/README.md) |
 | **Acceptance** | Checks the result against the goal; the owner has the last word | Inside the factory: another agent checks the work, then the owner takes it or sends it back. For a whole project: not started |
 
 The factory is five modules ([map](docs/agent-factory/modules.md), in Russian):
@@ -55,6 +55,12 @@ The factory is five modules ([map](docs/agent-factory/modules.md), in Russian):
 | **Journal** | Append-only record of every run, with known secrets hidden | Works |
 
 A promise counts only if there is a test that tries to break it.
+
+```
+curl -fsSL https://github.com/Tarasusrus/shapito/releases/latest/download/install.sh | bash
+shapito login
+cd your-git-project && shapito do
+```
 
 The prompt pipeline described [below](#entry-point-methodsddmd) came first and still works without any of this.
 

@@ -3,12 +3,46 @@
 Takes an order the owner agreed to, has it done by agents in sandboxes, and brings back work that passed its checks.
 It executes and decides nothing. If something is missing from the order, it stops and asks.
 
-**State: being moved in.** It came from a private draft and runs only where its parts were put by hand. It works on a copy
-of a small folder, not yet on your project. What must be true in the end: [requirements](../docs/factory-install/spec.md) (in Russian).
+## Install
+
+A Mac with Apple Silicon, 8 GB of free space, Python 3.9+ and git (`xcode-select --install`). One command, about five minutes:
+
+```
+curl -fsSL https://github.com/Tarasusrus/shapito/releases/latest/download/install.sh | bash
+```
+
+It puts everything into `~/.shapito` and one link into `~/.local/bin`. Dagu, microsandbox and Go are
+downloaded from their authors and are not run unless the checksum agrees; the agent programs come from npm in fixed versions. Your own Dagu, Claude and Codex are not touched.
+To remove Shapito, delete these two; the logins are the `shapito-claude` item of the keychain and `~/.codex-shapito`.
+
+## Log in
+
+```
+shapito login
+```
+
+The agents use your subscriptions, but through logins of their own: the ones you work with are never read. You need a Claude and a ChatGPT subscription and both programs
+([Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex)): one agent writes, one of the other maker checks.
+The keys stay in the keychain and in `~/.codex-shapito`; a sandbox gets a stand-in.
+
+## Work
+
+```
+cd your-git-project
+shapito do            # say what is needed, in Russian for now
+shapito do NAME       # go on with a work that was left or cut off
+```
+
+You say what is needed, read back what will be done and how it will be checked, and answer «да». The agents work on a copy
+of your last commit. What you take appears as one commit on a branch `shapito/NAME`; your files and your branch stay as they are.
+Out of the box the sandbox can check projects in Go, Python and JavaScript without outside packages. There is no network inside,
+so a project that must download its packages is not supported yet.
+
+## What is where
 
 | File | What it does |
 |---|---|
-| `ask.sh` | The door for a person: the talk, the yes, the work, a question on the way back |
+| `ask.py` | The door for a person: the talk, the yes, the work, a question on the way back |
 | `understand.md`, `understand.py` | The agent that understands the request. It has no tools |
 | `talk.py` | Holds the talk. Only this program writes down the owner's yes |
 | `order.py` | The door of the factory: no agreed order, no work |
@@ -18,4 +52,5 @@ of a small folder, not yet on your project. What must be true in the end: [requi
 | `rules.py` | Says what holds each restriction of a role: a program, nothing yet, or only a request |
 | `rejoin.py`, `merge.py`, `said.py` | An old test in the way, handing over, the owner's words on a return |
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
+| `setup.sh`, `image/setup.sh`, `login.sh` | The programs of others and the sandbox; the logins |
 | `checks/run.sh` | Tries to break all of the above, without calling a real model. `quick` skips the sandboxes |

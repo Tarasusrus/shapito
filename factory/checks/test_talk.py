@@ -38,7 +38,7 @@ PROMPT = "Ответь «да», если согласен, или напиши,
 
 def order(path="normal", **more):
     fields = dict(task="Сделать отчёт", for_whom="бухгалтер", done_when="файл открывается",
-                  if_wrong="ошибка в налогах", importance="важно", urgency="к пятнице",
+                  check="python3 test_x.py", if_wrong="ошибка в налогах", importance="важно", urgency="к пятнице",
                   path=path, why="деньги")
     fields.update(more)
     return fields
