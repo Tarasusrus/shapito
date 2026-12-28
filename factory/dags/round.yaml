@@ -1,7 +1,7 @@
 type: graph
 working_dir: "@FACTORY@"
 env: [{SHAPITO_HOME: "@HOME@"}]
-params: [{name: RUN, default: x}, {name: FAKE, default: "1"}, {name: TASK, default: ""}, {name: BASE, default: project}]
+params: [{name: RUN, default: x}, {name: BACK, default: "0"}, {name: FAKE, default: "1"}, {name: TASK, default: ""}, {name: BASE, default: project}]
 steps:
   - id: coder
     run: ./go.sh ${RUN} coder

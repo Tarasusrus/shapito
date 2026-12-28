@@ -27,6 +27,8 @@ def codex_login():
     c = json.loads(base64.urlsafe_b64decode(t['id_token'].split('.')[1] + '==')); k = 'https://api.openai.com/auth'
     who = b({'alg': 'none'}) + '.' + b({'exp': c.get('exp', 0), k: {x: c.get(k, {}).get(x) for x in ('chatgpt_account_id', 'chatgpt_plan_type')}}) + '.' + b('none')
     return {'auth_mode': 'chatgpt', 'OPENAI_API_KEY': None, 'tokens': {'id_token': who, 'access_token': '@TOKEN@', 'refresh_token': 'not-here', 'account_id': t['account_id']}, 'last_refresh': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, t['access_token']
+def state(run, dag):
+    p = subprocess.run(['dagu', 'status', f'--run-id={run}', dag], capture_output=True, text=True); m = re.search(r'(?m)^([A-Za-z][A-Za-z _]*?) - \d{4}-', p.stdout); return m.group(1).lower() if m else 'unknown'
 def dags(to=None):
     """Dagu reads the processes from its own folder: put them there with the real paths."""
     to = pathlib.Path(to or H / 'dagu/dags'); to.mkdir(parents=True, exist_ok=True)

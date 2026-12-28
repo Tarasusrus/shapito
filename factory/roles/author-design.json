@@ -1,0 +1,19 @@
+{
+ "program": "claude",
+ "model": "claude-opus-5-6",
+ "tools": [
+  "read",
+  "write"
+ ],
+ "must_call": [
+  "write"
+ ],
+ "delivers": [
+  "shapito-draft/"
+ ],
+ "practices": [],
+ "reads_notes": true,
+ "minutes": 15,
+ "instruction": "method/architect.md",
+ "here": "The requirements, goal, context and stories are in @SPEC@. The task says which part is the current story. Write /work/shapito-draft/design.md, whole, beginning with a `# ` title and without a passport, with all the sections named above in that spelling, 1500 words at most without the diagrams. If an earlier version is in @PAPERS@, start from it.\nThere is no network where the work is built and checked: only what is in the project, and Go, Python and Node with their standard libraries. Do not design around a library that has to be downloaded or a service nobody has access to: put a border there with a stand-in behind it and say so. Ask the owner (/notes/question.md) only if the requirements contradict each other or cannot be built: say it in plain words, in Russian, with what you propose. Everything technical you settle yourself.\nA draft that is already in /work/shapito-draft was refused for its form: correct it. Change nothing else in /work."
+}

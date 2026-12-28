@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo line >> log.txt; stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

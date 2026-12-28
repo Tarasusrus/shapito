@@ -18,10 +18,11 @@ steps:
   - id: saidgoal
     depends: [scout]
     run: python3 said.py ${RUN}
+    output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
   - id: goalrounds
     depends: [saidgoal]
     action: dag.run
-    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: goal}}
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}", PAPER: goal}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
   - id: goalgate
     depends: [goalrounds]
@@ -38,10 +39,11 @@ steps:
   - id: said
     depends: [agreed]
     run: python3 said.py ${RUN}
+    output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
   - id: rounds
     depends: [said]
     action: dag.run
-    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: spec}}
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}", PAPER: spec}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 2, interval_sec: 1}
   - id: gate
     depends: [rounds]

@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo broken > calc.py; stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

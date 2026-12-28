@@ -1,0 +1,40 @@
+default_mock: {}
+cases:
+  - name: with a tester
+    mocks:
+      tester: {precondition: met}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        tester: succeeded
+        rounds: {status: succeeded, attempts: 1}
+        deliver: succeeded
+  - name: without a tester
+    mocks:
+      tester: {precondition: not_met}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        tester: skipped
+        deliver: succeeded
+  - name: three returns and no more
+    mocks:
+      tester: {precondition: met}
+      rounds: {results: [{condition: not_met}]}
+      gate: {exit_code: 1}
+    expect:
+      status: failed
+      steps:
+        rounds: {status: succeeded, attempts: 3}
+        deliver: {status: aborted, attempts: 0}
+  - name: a refused tester stops the task
+    mocks:
+      tester: {precondition: met, exit_code: 4}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        rounds: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}

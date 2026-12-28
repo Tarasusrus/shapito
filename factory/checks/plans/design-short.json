@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/design.md",
+   "content": "# D\n\n## Parts\nx\n"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

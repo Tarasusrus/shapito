@@ -10,8 +10,8 @@ def text(o): return f"{o['task'].strip()}\n\nWho it is for: {o['for_whom']}\nRea
 def cut(w, project):
     """An order cut from requirements whose goal the owner approved needs no yes of its own. Shapito says whether they are accepted and unchanged."""
     o = w.get('order'); spec = str(w.get('spec'))
-    if talk.order_problem(o, []): no('В задании не хватает нужного. Его надо написать заново.')
-    if o['path'] not in ('normal', 'strict'): no('Облегчённую проверку можно выбрать только с твоего согласия. Согласен?')
+    if not isinstance(o, dict) or talk.order_problem({**o, 'path': 'strict'}, []): no('В задании не хватает нужного. Его надо написать заново.')
+    if o.get('path') not in ('normal', 'strict', 'story', 'task'): no('Облегчённую проверку можно выбрать только с твоего согласия. Согласен?')
     s = lambda *a: subprocess.run([place.H / 'bin/shapito', *a], cwd=project, capture_output=True, text=True)
     line = [l.split() for l in s('status').stdout.split('\n') if l.split()[1:2] == [spec]]
     if not line or line[0][0] != 'accepted' or s('ready', line[0][2]).returncode: no('Требования, на которые ссылается задание, не приняты или изменились.')
@@ -27,7 +27,7 @@ def no(why): print(json.dumps({'ask': why}, ensure_ascii=False)); sys.exit(2)
 def need(run, path=None, task=None):
     f = place.RUNS / run / 'order.json'
     if not f.exists(): no('Нет задания, с которым ты согласился.')
-    q = place.RUNS / run / 'project-path'; o = read(f, q.read_text() if q.exists() else None)
+    q = place.RUNS / run / 'project-path'; c = place.RUNS / run / 'project'; o = read(f, c if (c / '.sdd').exists() else q.read_text() if q.exists() else None)
     if path and path != 'path-' + o['path']: no('Работу запускают не так, как ты согласился.')
     if task is not None and task.strip() != text(o).strip(): no('Работа отличается от той, с которой ты согласился.')
     return o

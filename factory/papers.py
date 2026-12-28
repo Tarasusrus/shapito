@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Requirements: the agents write drafts, this program makes documents of them. It alone calls `shapito`, so no agent can sign or approve anything.
 papers.py RUN old          is there a project for the scout to read
-papers.py RUN goal | spec  drafts -> documents with passports, checked; what is wrong goes back to the author. Exit 5: sent back
+papers.py RUN goal | spec | stories | design | tasks  drafts -> documents with passports, checked; what is wrong goes back to the author. Exit 5: sent back
 papers.py RUN agreed       the owner said yes to the goal"""
 import json, os, re, shutil, subprocess, sys, time, place
 DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
@@ -23,25 +23,30 @@ class Papers:
         return p
     def log(s, **k):
         with open(s.R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), **k}, ensure_ascii=False) + '\n')
-    def docs(s):
-        """kind -> (state, id, revision) of this work."""
+    def docs(s, of=None):
+        """name -> (state, id, revision) of this work."""
         out = {}
         for l in s.tool('status').stdout.splitlines():
             state, ref, work, path = l.split(None, 3)
-            if work == s.run: i, rev = ref.split('@'); out[path.rsplit('/', 1)[1][:-3]] = (state, i, rev)
+            if work == (of or s.run): i, rev = ref.split('@'); out[path.rsplit('/', 1)[1][:-3]] = (state, i, rev)
         return out
     def ref(s, *kinds): d = s.docs(); return [f'{d[k][1]}@{d[k][2]}' for k in kinds]
-    def write(s, kind, text, *of):
-        f = s.P / folder(s.P, s.run) / f'{kind}.md'; of = s.ref(*of)
-        if kind not in s.docs(): f.parent.mkdir(parents=True, exist_ok=True); s.tool('new', '-kind', kind, '-work', s.run, '-path', str(f.relative_to(s.P)), *(['-from', ','.join(of)] if of else []), '-as', 'author')
+    def write(s, kind, text, *of, name=None, work=None):
+        work = work or s.run; name = name or kind; f = s.P / folder(s.P, work) / f'{name}.md'; of = [x if '@' in x else s.ref(x)[0] for x in of]
+        if name not in s.docs(work): f.parent.mkdir(parents=True, exist_ok=True); s.tool('new', '-kind', kind, '-work', work, '-path', str(f.relative_to(s.P)), *(['-from', ','.join(of)] if of else []), '-as', 'author')
         head = f.read_text()[:-len(body(f)) or None]; new = re.sub(r'(?m)^derived_from:.*$', f"derived_from: [{', '.join(of)}]", head, count=1) + text
-        if new != f.read_text(): f.write_text(new); s.tool('revise', s.docs()[kind][1], '-base', s.docs()[kind][2], '-as', 'author')
-    def stage(s): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', DRAFT, folder(s.P, s.run)) if (s.P / x).exists()]); s.git('rm', '-q', '--cached', '--ignore-unmatch', '.sdd/lock')  # the project may ignore them
+        if new != f.read_text(): f.write_text(new); s.tool('revise', s.docs(work)[name][1], '-base', s.docs(work)[name][2], '-as', 'author')
+        p = s.tool('check', s.docs(work)[name][1], ok=False)
+        return [f"{name}.md: {l.split(': ', 1)[-1]}" for l in p.stdout.splitlines() if ': ' in l] or [p.stderr] if p.returncode else []
+    def stage(s): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', DRAFT, *(folder(s.P, w) for w in {s.run, s.run.rsplit('-s', 1)[0]})) if (s.P / x).exists()]); s.git('rm', '-q', '--cached', '--ignore-unmatch', '.sdd/lock')  # the project may ignore them
     def commit(s, what): s.stage(); s.git('commit', '-q', '--allow-empty', '-m', what); return s.git('rev-parse', 'HEAD')
-    def make(s, stage):
-        D = s.P / DRAFT; want = ['context', 'goal'] if stage == 'goal' else ['spec']; wrong = []
+    def drafts(s):
+        D = s.P / DRAFT
         if any(x.is_symlink() for x in (s.P / '.sdd', *(s.P / '.sdd').glob('*'), D, *D.glob('*'))):  # it would read or write files of this computer
             s.log(role='check', event='end', outcome='broke', why='.sdd or a draft is a link to another place'); sys.exit(1)
+        return D
+    def make(s, stage):
+        D = s.drafts(); want = ['context', 'goal'] if stage == 'goal' else ['spec']; wrong = []
         if not (s.P / '.sdd/journal.jsonl').exists(): s.tool('init')
         text = {k: (D / f'{k}.md').read_text().strip() + '\n' for k in want if (D / f'{k}.md').is_file()}; have = s.docs()
         wrong += [f'{DRAFT}/{k}.md is missing' for k in want if k not in text and k not in have] + ([] if text else ['no draft was written'])
@@ -51,14 +56,15 @@ class Papers:
         if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
         if (n := len(re.findall(r'(?m)^- AC-', text.get('spec', '')))) > CRITERIA: wrong.append(f'{n} criteria, {CRITERIA} at most: keep the first useful slice and what matters in it')
         if not wrong:
-            for k in text: s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
-            if stage == 'goal' and 'goal' not in text: s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context
-            for k in {'goal': ['context', 'goal'], 'spec': ['context', 'goal', 'spec']}[stage]:
-                p = s.tool('check', s.docs()[k][1], ok=False)
-                if p.returncode: wrong += [f"{k}.md: {l.split(': ', 1)[-1]}" for l in p.stdout.splitlines() if ': ' in l] or [p.stderr]
+            for k in text: wrong += s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
+            if stage == 'goal' and 'goal' not in text: wrong += s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context
+        s.close(stage, wrong, stage == 'goal')
+    def close(s, stage, wrong, settled):
+        """settled: nobody judges it after us."""
+        D = s.P / DRAFT
         if not wrong: shutil.rmtree(D, ignore_errors=True)  # a refused draft stays: the author corrects it, not invents it again
         h = s.commit(stage); why = '\n'.join(wrong)
-        if wrong or stage == 'goal': (s.R / 'verdict').write_text(json.dumps({'verdict': 'reject' if wrong else 'accept', 'version': h})); (s.R / 'notes').write_text('The form of the documents is wrong:\n' + why if wrong else '')
+        if wrong or settled: (s.R / 'verdict').write_text(json.dumps({'verdict': 'reject' if wrong else 'accept', 'version': h})); (s.R / 'notes').write_text('The form of the documents is wrong:\n' + why if wrong else '')
         s.log(role='check', event='end', outcome='check-failed' if wrong else 'done', version=h[:7], **({'why': why} if wrong else {})); print(why or h[:7]); sys.exit(5 if wrong else 0)
     def agreed(s):
         g = s.docs()['goal']  # accepted already: we were cut off in the middle, the rest is done again
@@ -86,4 +92,5 @@ if __name__ == '__main__':
     run, what = sys.argv[1:3]
     if what == 'old': sys.exit(not old(run))
     if what == 'agreed': Papers(run).agreed()
+    elif what in ('stories', 'design', 'tasks'): import plan; plan.Plan(run).make(what)
     else: Papers(run).make(what)

@@ -1,7 +1,7 @@
 type: graph
 working_dir: "@FACTORY@"
 env: [{SHAPITO_HOME: "@HOME@"}]
-params: [{name: RUN, default: x}, {name: FAKE, default: "1"}, {name: TASK, default: ""}, {name: BASE, default: project}, {name: PAPER, default: spec}]
+params: [{name: RUN, default: x}, {name: BACK, default: "0"}, {name: FAKE, default: "1"}, {name: TASK, default: ""}, {name: BASE, default: project}, {name: PAPER, default: spec}]
 steps:
   - id: author
     run: ./go.sh ${RUN} author-${PAPER}
@@ -14,6 +14,6 @@ steps:
     continue_on: {exit_code: [5], mark_success: true}
   - id: acceptor
     depends: [paper]
-    preconditions: [{condition: "test ${PAPER}-$(./last.sh ${RUN} check) = spec-done"}]
-    run: ./go.sh ${RUN} acceptor-spec
+    preconditions: [{condition: "test -f roles/acceptor-${PAPER}.json && test $(./last.sh ${RUN} check) = done"}]
+    run: ./go.sh ${RUN} acceptor-${PAPER}
     retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}

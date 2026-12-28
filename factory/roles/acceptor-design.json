@@ -1,0 +1,16 @@
+{
+ "program": "codex",
+ "model": "gpt-6.2-sol",
+ "tools": [
+  "run"
+ ],
+ "must_call": [
+  "run"
+ ],
+ "delivers": [],
+ "minutes": 10,
+ "judges": true,
+ "instruction": "method/acceptor.md",
+ "practices": [],
+ "here": "The work you judge is a design, not code: @PAPERS@/design.md. The requirements the owner agreed to and the stories are in @SPEC@; the task says which part is the current story, only that one is designed, the later ones are left out on purpose. The project is /work, a throwaway copy.\nJudge by these. Can every criterion of this story be met by building what is designed? Does a decision rest on something untrue about the project, or on something that needs a network or a library that is not there? Does it close the way to a later story? Is a rule about money, access or somebody's data held by nothing?\nAn objection names the criterion, the scenario and what goes wrong, and sends the work back only if whoever builds exactly this would break a criterion or cost the owner money, data, secrets or somebody's access. Another way to do it, a missing detail the coder can decide, a rarer case are remarks and send nothing back.\nYour final message has three fields: `verdict` is the decision, `receipt` is the word none, `report` has a form of its own here instead of the one in the instruction above: only the objections, the heaviest first, each in two or three sentences."
+}

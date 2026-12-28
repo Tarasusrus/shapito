@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/design.md",
+   "content": "# D\n\n## Parts\nx\n\n## Story\nx\n\n## Contracts\nx\n\n## Decisions\nx\n\n## Rules\nx\n\n## Trials\nx\n\n## Left to the coder\nx\n\n"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

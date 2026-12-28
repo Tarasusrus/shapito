@@ -1,0 +1,83 @@
+type: graph
+queue: "${params.RUN}"  # each work by itself: a dead one must not hold up the others
+working_dir: "@FACTORY@"
+env: [{SHAPITO_HOME: "@HOME@"}]
+params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}]
+handler_on:
+  wait: {run: './notify.sh "Your decision is needed"'}
+  failure: {run: './notify.sh "The work stopped, a person is needed"'}
+steps:
+  - id: order
+    run: test "${FAKE}" = 1 || python3 order.py need ${RUN} path-story
+  - id: stories
+    depends: [order]
+    preconditions: [{condition: "python3 plan.py ${RUN} cut"}]
+    action: dag.run
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: stories}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
+    continue_on: {skipped: true}
+  - id: cut
+    depends: [stories]
+    run: if python3 plan.py ${RUN} cut; then echo stories > "@HOME@/runs/${RUN}/nothing-to-show"; exit 1; fi
+  - id: saidplan
+    depends: [cut]
+    run: python3 said.py ${RUN}
+    output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
+  - id: designrounds
+    depends: [saidplan]
+    action: dag.run
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}", PAPER: design}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 2, interval_sec: 1}
+  - id: designed
+    depends: [designrounds]
+    run: python3 plan.py ${RUN} designed
+  - id: taskrounds
+    depends: [designed]
+    action: dag.run
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}", PAPER: tasks}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
+  - id: planned
+    depends: [taskrounds]
+    run: python3 plan.py ${RUN} planned
+  - id: begin
+    depends: [planned]
+    action: human.task
+    with:
+      prompt: "Build this part?"
+      push_back: {rewind_to: saidplan, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong"}}}}
+  - id: build
+    depends: [begin]
+    run: FAKE=${FAKE} python3 plan.py ${RUN} build
+  - id: whole
+    depends: [build]
+    run: ./go.sh ${RUN} check
+    continue_on: {exit_code: [5], mark_success: true}
+  - id: judge
+    depends: [whole]
+    preconditions: [{condition: "test $(./last.sh ${RUN} check) = done"}]
+    run: ./go.sh ${RUN} acceptor
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    continue_on: {skipped: true}
+  - id: said
+    depends: [judge]
+    run: python3 said.py ${RUN}
+    output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
+  - id: rounds
+    depends: [said]
+    preconditions: [{condition: "test $(./verdict.sh ${RUN}) = reject"}]
+    continue_on: {skipped: true}
+    action: dag.run
+    with: {dag: round, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}"}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
+  - id: gate
+    depends: [rounds]
+    run: python3 merge.py ${RUN} gate
+  - id: owner
+    depends: [gate]
+    action: human.task
+    with:
+      prompt: "Accept this part?"
+      push_back: {rewind_to: said, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong"}}}}
+  - id: deliver
+    depends: [owner]
+    run: python3 merge.py ${RUN} deliver

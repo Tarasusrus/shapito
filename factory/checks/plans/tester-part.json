@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/test_part.py",
+   "content": "assert len(open('log.txt').readlines()) >= 2\n"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "receipt tests: @RECEIPT@"
+ }
+]

@@ -1,0 +1,88 @@
+default_mock: {}
+cases:
+  - name: cut, designed, built, accepted at once
+    mocks:
+      stories: {precondition: met, results: [{condition: met}]}
+      designrounds: {results: [{condition: met}]}
+      taskrounds: {results: [{condition: met}]}
+      judge: {precondition: met}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        stories: {status: succeeded, attempts: 1}
+        begin: succeeded
+        build: succeeded
+        judge: succeeded
+        rounds: skipped
+        owner: succeeded
+        deliver: succeeded
+        handler_on.wait: succeeded
+  - name: a later part is not cut again
+    mocks:
+      stories: {precondition: not_met, results: [{condition: met}]}
+      designrounds: {results: [{condition: met}]}
+      taskrounds: {results: [{condition: met}]}
+      judge: {precondition: met}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        stories: skipped
+        cut: succeeded
+        deliver: succeeded
+  - name: the design is judged twice at most, then goes on
+    mocks:
+      stories: {precondition: not_met, results: [{condition: met}]}
+      designrounds: {results: [{condition: not_met}]}
+      taskrounds: {results: [{condition: met}]}
+      judge: {precondition: met}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        designrounds: {status: succeeded, attempts: 2}
+        deliver: succeeded
+  - name: no plan, nothing to begin
+    mocks:
+      stories: {precondition: not_met, results: [{condition: met}]}
+      designrounds: {results: [{condition: met}]}
+      taskrounds: {results: [{condition: not_met}]}
+      planned: {exit_code: 1}
+      judge: {precondition: met}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        taskrounds: {status: succeeded, attempts: 3}
+        begin: {status: aborted, attempts: 0}
+        build: {status: aborted, attempts: 0}
+        handler_on.failure: succeeded
+  - name: a task that stops stops the part
+    mocks:
+      stories: {precondition: not_met, results: [{condition: met}]}
+      designrounds: {results: [{condition: met}]}
+      taskrounds: {results: [{condition: met}]}
+      build: {exit_code: 1}
+      judge: {precondition: met}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        whole: {status: aborted, attempts: 0}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: the whole does not pass its check, it is corrected
+    mocks:
+      stories: {precondition: not_met, results: [{condition: met}]}
+      designrounds: {results: [{condition: met}]}
+      taskrounds: {results: [{condition: met}]}
+      whole: {exit_code: 5}
+      judge: {precondition: not_met}
+      rounds: {precondition: met, results: [{condition: not_met}, {condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        judge: skipped
+        rounds: {status: succeeded, attempts: 2}
+        deliver: succeeded

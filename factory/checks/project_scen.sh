@@ -12,7 +12,7 @@ taken(){ new a; was=$(shot a); run a coder-good; is "nothing in the project befo
  is "one commit on its own branch, by the owner" "$(git -C $t/a log --format='%an %s' HEAD..$b)" "Owner Сложение станет верным."; is "it grows from the last commit" "$(git -C $t/a rev-parse $b~1)" "$(git -C $t/a rev-parse HEAD)"
  is "their unsaved edit is not in it" "$(git -C $t/a show $b:calc.py | grep -c 'mine\|return a + b')" 1; git -C $t/a update-ref -d refs/heads/$b; is "and nothing else has moved" "$(shot a)" "$was"; }
 back(){ new b; run b "coder-good own-good"; printf 'OWNER-WORDS-42\nда\n' | python3 "$F/ask.py" ${p}b > $t/b.out 2>&1; is "sent back, then taken" "$? $(git -C $t/b branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"
- is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1; }
+ is "one return, one more round" "$(grep -c '"coder", "event": "start"' runs/${p}b/journal.jsonl) $(dagu status --run-id=${p}b path-light 2> /dev/null | grep -c 'light (.*×')" "2 0"; is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1; }
 left(){ new c; was=$(shot c); run c coder-good; python3 "$F/ask.py" ${p}c < /dev/null > $t/c.out 2>&1; is "left without an answer" "$? $(grep -c ждёт $t/c.out)" "1 1"; is "nothing appeared" "$(shot c)" "$was"; }
 red(){ new d 'assert 0, "\x1b[31mRED-FROM-START"'; was=$(shot d); echo OWNER-WORDS-42 > $t/said; mkdir -p runs/${p}d-1; cp $t/said runs/${p}d-1/owner-said.md; run d-1 coder-good
  cat > $t/agent.py <<'A'

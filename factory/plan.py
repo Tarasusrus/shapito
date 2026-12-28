@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""From requirements to work: the analyst cuts them into parts and a part into tasks, the architect designs the part. The agents write drafts,
+this program checks that nothing is lost, makes documents of them and gives the tasks to the factory one by one. A part is a run named after its requirements: WORK-s1, WORK-s2...
+plan.py RUN cut       exit 0 if the requirements are not cut into parts yet
+plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
+plan.py RUN planned   is there a plan to show
+plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
+import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place
+TASKS, READING, DESIGN_WORDS = 8, 30000, 1500
+SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left to the coder']
+def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
+def strings(x): return isinstance(x, list) and all(isinstance(i, str) and i.strip() for i in x)
+def words(x): return isinstance(x, str) and bool(x.strip())
+def fenced(d): return '```json\n' + json.dumps(d, ensure_ascii=False, indent=1) + '\n```\n'
+class Plan(papers.Papers):
+    def __init__(s, run): super().__init__(run); s.work, n = run.rsplit('-s', 1); s.n = int(n)
+    def file(s, name): return s.P / papers.folder(s.P, s.work if name in ('spec', 'stories', 'goal', 'context') else s.run) / f'{name}.md'
+    def text(s, name): return papers.body(s.file(name))
+    def data(s, name): return json.loads(s.text(name).split('```json\n', 1)[1].rsplit('\n```', 1)[0])
+    def story(s): return s.data('stories')['stories'][s.n - 1]
+    def order(s): return json.loads((s.R / 'order.json').read_text())
+    # --- the drafts of the agents ---
+    def make(s, stage):
+        D = s.drafts(); f = D / (f'{stage}.md' if stage == 'design' else f'{stage}.json'); wrong, d = [], None
+        if not f.is_file(): s.close(stage, [f'{papers.DRAFT}/{f.name} is missing'], False)
+        if stage != 'design':
+            try: d = json.loads(f.read_text())
+            except ValueError as e: s.close(stage, [f'{f.name} is not JSON: {e}'], False)
+        try: wrong = getattr(s, 'wrong_' + stage)(f.read_text() if d is None else d)
+        except (TypeError, KeyError, AttributeError) as e: wrong = [f'{f.name} does not have the shape that was asked for: {type(e).__name__} {e}']
+        spec = '@'.join(s.docs(s.work)['spec'][1:]); at = lambda n, w=None: '@'.join(s.docs(w)[n][1:])
+        if not wrong and stage == 'stories':
+            show = ''.join(f"{i}. **{x['title']}**. {x['why']} ({', '.join(x['criteria'])})\n" for i, x in enumerate(d['stories'], 1)); wrong = s.write('plan', f'# Части\n\n{show}\n{fenced(d)}', spec, name='stories', work=s.work)
+        elif not wrong and stage == 'design': wrong = s.write('design', f.read_text().strip() + '\n', spec, at('stories', s.work))
+        elif not wrong:
+            show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)); wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
+        s.close(stage, wrong, stage != 'design')
+    def wrong_stories(s, d):
+        known = criteria(s.text('spec')); L = d['stories']; home = [c for x in L for c in x['criteria']]; bad = []
+        if not L: return ['there are no stories']
+        for i, x in enumerate(L, 1):
+            if not (words(x['title']) and words(x['why']) and strings(x['criteria']) and x['criteria'] and strings(x['keeps'])): bad.append(f'story {i}: title, why and criteria must be there, keeps is a list')
+        bad += [f'{c} has no story' for c in known if c not in home] + [f'{c} has {home.count(c)} homes, it needs one' for c in dict.fromkeys(home) if home.count(c) > 1]
+        return bad + [f'{c} is not in the requirements' for c in dict.fromkeys(home + [c for x in L for c in x['keeps']]) if c not in known]
+    def wrong_design(s, t):
+        have = re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', t); n = len(re.sub(r'(?s)```.*?```', '', t).split())
+        return [f'missing section: ## {x}' for x in SECTIONS if x not in have] + ([f'{n} words without the diagrams, {DESIGN_WORDS} at most: leave more to the coder'] if n > DESIGN_WORDS else []) + (['write it without a passport, from the title on'] if t.startswith('---') else [])
+    def wrong_tasks(s, d):
+        known = criteria(s.text('spec')); mine = s.story()['criteria']; L = d['tasks']; bad, seen = [], []
+        if not words(d['check']): bad.append('check: one command that checks the whole project')
+        if not isinstance(d['red'], str): bad.append('red must be a text, empty if the check passes now')
+        if not 1 <= len(L) <= TASKS: bad.append(f'{len(L)} tasks, from 1 to {TASKS} are possible: the story is too big or the tasks are too small')
+        for x in L:
+            i = x['id']
+            if not (words(i) and i not in seen): bad.append(f'{i}: every task needs an id of its own')
+            if not (words(x['result']) and strings(x['closes']) and strings(x['advances']) and strings(x['keeps']) and strings(x['touches']) and strings(x['reads']) and isinstance(x['risky'], bool)): bad.append(f'{i}: result is a text, risky is true or false, closes, advances, keeps, touches and reads are lists of texts')
+            if not x['check'] or not all(words(c['do']) and words(c['see']) and isinstance(c['new'], bool) for c in x['check']): bad.append(f'{i}: check is a list of do, see and new')
+            bad += [f'{i} is after {a}, which does not come before it' for a in x['after'] if a not in seen] + [f'{i}: {c} is not in the requirements' for c in x['closes'] + x['advances'] + x['keeps'] if c not in known] + [f'{i} closes {c}, which belongs to another story' for c in x['closes'] if c in known and c not in mine]
+            size = len(json.dumps(x, ensure_ascii=False))
+            for r in x['reads']:
+                f = s.P / r.split('#')[0].split(':')[0].strip()
+                if f.resolve().is_relative_to(s.P.resolve()) and f.is_file(): size += len(f.read_bytes().decode(errors='replace'))
+                elif f.resolve().is_relative_to(s.P.resolve()) and not f.exists() and x['after']: pass  # a task before it will make it
+                else: bad.append(f'{i} reads {r}, there is no such file')
+            if size // 3 > READING: bad.append(f'{i} has about {size // 3} tokens to read, {READING} at most: name less or cut the task')
+            seen.append(i)
+        home = [c for x in L for c in x['closes']]
+        return bad + [f'{c} is closed by no task' for c in mine if c not in home] + [f'{c} is closed by {home.count(c)} tasks, one must do it' for c in dict.fromkeys(home) if home.count(c) > 1]
+    # --- between the steps ---
+    def settle(s, name, back):
+        """Is there an accepted document of that name; if not, the rounds before it are to be tried again."""
+        if s.docs().get(name, ' ')[0] != 'accepted': (s.R / 'nothing-to-show').write_text(back); sys.exit(f'there is no {name}')
+    def designed(s):
+        s.settle('design', 'designrounds'); v = json.loads((s.R / 'verdict').read_text())['verdict']; left = s.R / 'notes-acceptor-design.md'; left.unlink(missing_ok=True)
+        if v != 'accept': left.write_text((s.R / 'notes').read_text()); s.log(role='shapito', event='design-disputed', verdict=v)  # judged twice at most: the rest is a matter for the tasks and their tests
+        for f in ('verdict', 'notes'): (s.R / f).unlink(missing_ok=True)
+    def planned(s): s.settle('tasks', 'taskrounds'); d = s.data('tasks'); (s.R / 'check').write_text(d['check'])
+    # --- the tasks ---
+    def task_order(s, k):
+        d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
+        rel = lambda n: str(s.file(n).relative_to(s.P)); part = lambda head, body: f'\n\n{head}\n{body}' if body else ''
+        t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines(x['keeps']))
+        t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
+        t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
+        return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
+    def build(s):
+        fake = os.environ.get('FAKE') == '1'
+        if not (s.R / 'begun').exists():
+            for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
+            (s.R / 'begun').touch(); s.log(role='owner', event='begun')
+        for k, x in enumerate(s.data('tasks')['tasks'], 1):
+            done = s.R / f'built-{k}'
+            if done.exists(): continue
+            tries = sorted(place.RUNS.glob(f'{s.run}-t{k}-*/order.json'), key=lambda f: int(f.parent.name.rsplit('-', 1)[1])); n = len(tries); sub = f'{s.run}-t{k}-{n}'; S = place.RUNS / sub
+            if not n or (S / 'question.md').exists():  # an answered question starts the task again, with the answer
+                sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True); (S / 'project-path').write_text(str(s.P))
+                if (s.R / 'owner-said.md').exists(): shutil.copy(s.R / 'owner-said.md', S)
+                for f in s.R.glob('plans-task-*'): shutil.copy(f, S / f.name.replace('-task', '', 1))
+                import order as door; w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub); new = sum(c['new'] for c in x['check'])
+                run = ['start', f'--run-id={sub}', 'path-task', '--', f'RUN={sub}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), f'BASE={s.P}', f"TESTER={'yes' if x['risky'] or new > 1 else 'no'}"]
+            else:
+                while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
+                stuck = S / 'nothing-to-show'; run = ['retry', f'--run-id={sub}', *(['--step', 'rounds', '--downstream'] if stuck.exists() else []), 'path-task']; stuck.unlink(missing_ok=True)
+            if not (S / 'delivered').exists(): subprocess.run(['dagu', *run], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if (S / 'question.md').exists(): shutil.copy(S / 'question.md', s.R / 'question.md'); s.log(role='shapito', event='end', outcome='asks', task=x['id'], why=(S / 'question.md').read_text()[:600]); sys.exit(6)
+            if not (S / 'delivered').exists():
+                e = [json.loads(l) for l in open(S / 'journal.jsonl')] if (S / 'journal.jsonl').exists() else []; e = [y for y in e if y['event'] == 'end' and (y['outcome'] != 'done' or y['role'].startswith('acceptor'))]
+                s.log(role='shapito', event='end', outcome='stopped', task=x['id'], why=f"{x['result']}\n{(e[-1].get('why') or e[-1].get('text', '')) if e else ''}"[:1500]); sys.exit(1)
+            b = (S / 'delivered').read_text(); s.git('merge', '-q', '--ff-only', b); done.write_text(s.git('rev-parse', 'HEAD')); s.git('branch', '-q', '-D', b); s.log(role='shapito', event='built', task=x['id'], version=done.read_text()[:7])
+def following(run):
+    """The next part of these requirements, or None if all are done."""
+    if '-s' not in run: return run + '-s1'
+    p = Plan(run); return f'{p.work}-s{p.n + 1}' if p.n < len(p.data('stories')['stories']) else None
+def begin(run, project, fake=False):
+    """A copy of the project with the requirements and all earlier parts, and the process on it. Comes back when a person is needed."""
+    work, n = run.rsplit('-s', 1); R = place.RUNS / run; C = R / 'project'; W = place.RUNS / work; g = lambda *a: subprocess.run(['git', '-C', project, *a], capture_output=True, text=True)
+    last = 'shapito/' + (work if n == '1' else f'{work}-s{int(n) - 1}'); tip = g('rev-parse', '-q', '--verify', 'refs/heads/' + last).stdout.strip(); head = g('rev-parse', 'HEAD').stdout.strip()
+    if not tip or not g('merge-base', '--is-ancestor', tip, 'HEAD').returncode: tip = head  # taken into the owner's branch already: go on from there
+    if C.exists() and not (R / 'order.json').exists(): shutil.rmtree(C)  # cut off in the middle of what follows
+    R.mkdir(parents=True, exist_ok=True); subprocess.run(['git', 'clone', '-q', '--no-hardlinks', project, C], check=True, capture_output=True); c = lambda *a: subprocess.run(['git', '-C', C, *a], check=True, capture_output=True)
+    c('checkout', '-q', '-B', 'work', tip); c('remote', 'remove', 'origin'); c('config', 'user.name', 'factory'); c('config', 'user.email', 'factory@local'); (R / 'base').write_text(tip); (R / 'project-path').write_text(project)
+    d = papers.Papers(run).docs(work)
+    if d.get('spec', ' ')[0] != 'accepted': shutil.rmtree(R); sys.exit(f'Не нашёл принятых требований ни в ветке {last}, ни в текущей. Верни ветку и запусти снова.')
+    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part.'
+    w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
+    import order as door
+    with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
+    (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); place.dags()
+    with open(place.RUNS / f'{run}.log', 'w') as log: subprocess.run(['dagu', 'start', f'--run-id={run}', 'path-story', '--', f'RUN={run}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), 'BASE=' + project], stdout=log, stderr=log, start_new_session=True)
+if __name__ == '__main__':
+    run, what = sys.argv[1:3]; p = Plan(run)
+    if what == 'cut': sys.exit('stories' in p.docs(p.work))
+    {'designed': p.designed, 'planned': p.planned, 'build': p.build}[what]()

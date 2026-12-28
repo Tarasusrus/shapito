@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "for f in docs/shapito/*/spec.md; do echo more >> $f; done; echo line >> log.txt; stage tests",
+   "description": "x"
+  }
+ },
+ {
+  "say": "done receipt tests: @RECEIPT@"
+ }
+]

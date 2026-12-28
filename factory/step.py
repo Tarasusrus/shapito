@@ -12,7 +12,7 @@ def end(code, outcome, **k):
     if code == 4 and outcome != 'old-tests' and r.get('reads_notes'): judge('reject', k['why'])  # the author gets the reason
     log('end', outcome=outcome, **k); print(json.dumps({'outcome': outcome, **k}, ensure_ascii=False)); sys.exit(code)
 def question(q):
-    s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() else ''))
+    s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() and O.get('path') not in ('story', 'task') else ''))
 def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
 def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
 BASE = os.environ.get('BASE', 'project')
@@ -20,7 +20,7 @@ if not proj.exists():  # a project of the owner is taken as its last commit; wha
     if BASE.startswith('/'): subprocess.run(['git', 'clone', '-q', '--no-hardlinks', BASE, proj], check=True, capture_output=True); git('remote', 'remove', 'origin')
     else: shutil.copytree(F / 'checks/projects' / BASE, proj); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start')
     (R / 'base').write_text(git('rev-parse', 'HEAD').stdout.strip())
-O = json.loads((R / 'order.json').read_text())['order'] if (R / 'order.json').exists() else {}; check = O.get('check') or place.PY
+O = json.loads((R / 'order.json').read_text())['order'] if (R / 'order.json').exists() else {}; check = (R / 'check').read_text() if (R / 'check').exists() else O.get('check') or place.PY  # a part of a bigger work learns its check when it is planned
 at = lambda c: check if c == '@check' else c
 # Roles: build the kit or refuse
 r = json.load(open(place.find('roles', f'{role}.json'))); T = json.load(open(F / 'tools.json'))
@@ -39,6 +39,7 @@ for who in r.get('reads_from', []):
 if '@PAPERS@' in (r['here'] or ''):
     try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
     except SystemExit as e: end(2, 'refused', why=str(e))
+if '@SPEC@' in (r['here'] or ''): r['here'] = r['here'].replace('@SPEC@', f"/work/{papers.folder(proj, run.rsplit('-s', 1)[0])}")
 prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
@@ -117,7 +118,8 @@ for st, v in r.get('stages', {}).items():
     if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
 if r.get('judges') or r.get('throwaway'): E_['files'] = []  # their copy is thrown away: whatever they did to it, nothing leaves it
-alien = [f for f in E_['files'] if not any(place.hits(f, d) for d in r['delivers']) or (any(place.hits(f, d) for d in r.get('must_not_touch', [])) and theirs(f))]
+LOCKED = ['.sdd/'] + (['docs/shapito/', 'shapito-docs/'] if O.get('path') in ('task', 'story') else [])  # what the owner agreed to is changed by papers.py alone
+alien = [f for f in E_['files'] if any(f.startswith(d) for d in LOCKED) or not any(place.hits(f, d) for d in r['delivers']) or (any(place.hits(f, d) for d in r.get('must_not_touch', [])) and theirs(f))]
 if alien: end(4, 'refused-result', why=f'files outside the role: {alien}', **info)
 if old and last['rc']:  # the author says an old test contradicts the task. The tester decides, without seeing this work; it waits aside
     shutil.copy(keep / 'patch', R / 'waiting.patch'); (R / f'notes-{role}.md').write_text(old); end(4, 'old-tests', why=old[:600], **info)

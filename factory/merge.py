@@ -10,8 +10,9 @@ def judged():
     E = [json.loads(l) for l in open(R / 'journal.jsonl')]; back = max([i for i, e in enumerate(E) if e['event'] == 'returned'], default=-1)
     seen = {e['role'] for e in E[back + 1:] if e['event'] == 'end' and e['outcome'] == 'done' and e.get('version') and h.startswith(e['version'])}
     return 'check' in seen and any(r.startswith('acceptor') for r in seen)
-if v['version'] != h or v['verdict'] != 'accept' and not judged():
-    (R / 'nothing-to-show').touch(); sys.exit(f'not accepted: {v}, now {h[:7]}')
+part = (R / 'order.json').exists() and json.loads((R / 'order.json').read_text())['order'].get('path') == 'task'  # no person looks at a single task, so nobody may take it against the judge
+if v['version'] != h or v['verdict'] != 'accept' and (part or not judged()):
+    (R / 'nothing-to-show').write_text(''); sys.exit(f'not accepted: {v}, now {h[:7]}')
 if mode == 'gate': print(h[:7]); (R / 'approved-version').write_text(h); sys.exit()
 if (R / 'approved-version').read_text() != h: sys.exit('changed after the gate')
 if v['verdict'] != 'accept':
@@ -21,6 +22,7 @@ if not (R / 'project-path').exists(): subprocess.run(['git', 'clone', '-q', R / 
 P = (R / 'project-path').read_text(); g = lambda *a, **k: subprocess.run(['git', '-C', P, *a], capture_output=True, text=True, check=True, **k).stdout.strip()
 base = (R / 'base').read_text(); o = json.loads((R / 'order.json').read_text()); name = 'shapito/' + sys.argv[1]
 if o['order']['path'] == 'spec': import papers; w = papers.Papers(sys.argv[1]); h = w.signed(); o['say'] = w.title()
+if o['order']['path'] == 'story': import plan; o['say'] = plan.Plan(sys.argv[1]).story()['title']
 there = subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', f'refs/heads/{name}'], capture_output=True, text=True).stdout.strip()
 if there:  # ours from a delivery that was cut off, or somebody else's
     same = [g('rev-parse', there + '^{tree}'), subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', there + '~1'], capture_output=True, text=True).stdout.strip()] == [subprocess.run(['git', '-C', R / 'project', 'rev-parse', h + '^{tree}'], capture_output=True, text=True).stdout.strip(), base]

@@ -20,10 +20,11 @@ steps:
   - id: said
     depends: [plan]
     run: python3 said.py ${RUN}
+    output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
   - id: rounds
     depends: [said]
     action: dag.run
-    with: {dag: round, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}"}}
+    with: {dag: round, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}"}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
   - id: gate
     depends: [rounds]
