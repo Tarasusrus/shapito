@@ -39,7 +39,9 @@ def part(run):
     """Before the building: what the part gives and what it takes. After it: what was built and what the second agent says."""
     p = plan.Plan(run); x = p.story(); L = p.data('tasks')['tasks']; of = len(p.data('stories')['stories']); R = place.RUNS / run
     if not (R / 'begun').exists():
-        print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
+        later = p.data('tasks').get('later', []); j = next((y for y in reversed(events(run)) if y['role'] == 'acceptor-design' and y['event'] == 'end' and y['outcome'] == 'done'), {})
+        doubt = '\n\nВторой агент возражал против устройства:\n' + (j.get('owner') or j.get('text', ''))[:900] if (R / 'notes-acceptor-design.md').exists() else ''
+        print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + (('\n\nВ этой части ещё не будет:\n' + '\n'.join('- ' + y for y in later)) if later else '') + doubt + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
     print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L))
     print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + (last.get('owner') or last.get('text', ''))[:1500]))

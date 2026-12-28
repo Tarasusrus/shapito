@@ -33,7 +33,7 @@ class Plan(papers.Papers):
             show = ''.join(f"{i}. **{x['title']}**. {x['why']} ({', '.join(x['criteria'])})\n" for i, x in enumerate(d['stories'], 1)); wrong = s.write('plan', f'# Части\n\n{show}\n{fenced(d)}', spec, name='stories', work=s.work)
         elif not wrong and stage == 'design': wrong = s.write('design', f.read_text().strip() + '\n', spec, at('stories', s.work))
         elif not wrong:
-            show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)); wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
+            show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)) + (('\nЕщё не войдёт:\n' + ''.join(f'- {y}\n' for y in d['later'])) if d['later'] else ''); wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
         if not wrong and stage == 'tasks': (s.R / 'check').write_text(d['check']); (s.R / 'red').write_text(d['red'].strip())
         if not wrong: (s.R / f'made-{stage}').touch()  # said.py takes it away when the owner sends the plan back: what they refused is not shown again as new
         s.close(stage, wrong, stage != 'design')
@@ -51,6 +51,8 @@ class Plan(papers.Papers):
         known = criteria(s.text('spec')); mine = s.story()['criteria']; L = d['tasks']; bad, seen = [], []
         if not words(d['check']): bad.append('check: one command that checks the whole project')
         if not isinstance(d['red'], str): bad.append('red must be a text, empty if the check passes now')
+        if not strings(d['later']) or len(d['later']) > 5: bad.append('later must be a list of at most five sentences for the owner: what this part does not give yet; empty if nothing')
+        elif not d['later'] and (s.R / 'notes-acceptor-design.md').exists(): bad.append('the design was objected to: say in later what the owner does not get yet because of it. If the objection is met by a check of a task instead, say that there in one sentence')
         if not 1 <= len(L) <= TASKS: bad.append(f'{len(L)} tasks, from 1 to {TASKS} are possible: the story is too big or the tasks are too small')
         for x in L:
             i = x['id']
@@ -87,7 +89,7 @@ class Plan(papers.Papers):
         later = [c for c in x['keeps'] if home[c] > s.n or home[c] == s.n and c not in before]
         t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
-        t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
+        t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('The owner agreed that this is not there yet, do not build it and do not reject the work for it:', '\n'.join('- ' + y for y in d['later'])) + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
         return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
     def build(s):
         import order as door; fake = os.environ.get('FAKE') == '1'
@@ -129,7 +131,7 @@ def begin(run, project, fake=False):
     c('checkout', '-q', '-B', 'work', tip); c('remote', 'remove', 'origin'); c('config', 'user.name', 'factory'); c('config', 'user.email', 'factory@local'); (R / 'base').write_text(tip); (R / 'project-path').write_text(project)
     d = papers.Papers(run).docs(work)
     if d.get('spec', ' ')[0] != 'accepted': shutil.rmtree(R); sys.exit(f'Не нашёл принятых требований ни в ветке {last}, ни в текущей. Верни ветку и запусти снова.')
-    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part.'
+    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. What the owner agreed to do without for now is under `later` in tasks.md: nobody rejects the work for it.'
     w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
     (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)
