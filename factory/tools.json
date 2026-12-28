@@ -1,3 +1,4 @@
 {"read":  {"claude": ["Read", "Glob", "Grep"], "codex": ["read_file"]},
  "write": {"claude": ["Edit", "Write"],        "codex": ["write_file"]},
- "run":   {"claude": ["Bash"],                 "codex": ["run"]}}
+ "run":   {"claude": ["Bash"],                 "codex": ["run"]},
+ "stage": {"claude": ["mcp__bench__stage"],    "codex": ["stage"]}}

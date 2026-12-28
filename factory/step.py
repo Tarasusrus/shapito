@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import journal_read as trace, limits, papers, rules, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, rules, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -26,6 +26,10 @@ at = lambda c: check if c == '@check' else c
 r = json.load(open(place.find('roles', f'{role}.json'))); T = json.load(open(F / 'tools.json'))
 nobody = sorted(set(r) - set(rules.RESTRICTIONS) - rules.FREE)
 if nobody and r['program'] != 'command': log('end', outcome='refused'); print(json.dumps({'outcome': 'refused', 'why': f'nobody holds these restrictions of the role: {nobody}'})); sys.exit(2)
+try: I = instruments.of(role, O.get('path'), R / 'strategy.json' if os.environ.get('SHPT_CHECKS') == '1' and (R / 'strategy.json').exists() else None) if r['program'] != 'command' else {}
+except instruments.Bad as e: end(2, 'refused', why=str(e))
+if set(I) & set(r.get('stages', {})): end(2, 'refused', why=f"an instrument has the name of a stage: {sorted(set(I) & set(r['stages']))}")
+if I: r['stages'] = {**I, **r.get('stages', {})}; r['tools'] = [*r['tools'], 'stage']  # an instrument is a stage: no receipt, no work
 bad = [t for t in r['tools'] if t not in T] + [t for t in r['must_call'] if t not in r['tools']]
 texts = [str(F.parent / r['instruction'])] if r['instruction'] else []; texts += [str(place.find('practices', f'{p}.md')) for p in r['practices']]
 bad += [t for t in texts if not os.path.isfile(t) or not open(t).read().strip()]
@@ -40,12 +44,12 @@ if '@PAPERS@' in (r['here'] or ''):
     try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
     except SystemExit as e: end(2, 'refused', why=str(e))
 if '@SPEC@' in (r['here'] or ''): r['here'] = r['here'].replace('@SPEC@', f"/work/{papers.folder(proj, run.rsplit('-s', 1)[0])}")
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
-shutil.copytree(F / 'guest', j / 'guest'); shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
+shutil.copytree(F / 'guest', j / 'guest'); [shutil.copytree(i['folder'], j / 'instruments' / n) for n, i in I.items()]; shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
 if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
 json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
@@ -115,7 +119,7 @@ for st, v in r.get('stages', {}).items():
     mine = [l for l in L if l['stage'] == st]; named = [l for l in mine if l['receipt'] in text]; last = named[-1] if named else {}
     why = 'was never run' if not mine else 'was run, but its receipt is not in the report' if not named else ''
     if not why and last['tree'] != E_['base' if J else 'tree']: why = 'was run on other files than the ones handed over'
-    if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
+    if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not (old and st not in I): why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
 if r.get('judges') or r.get('throwaway'): E_['files'] = []  # their copy is thrown away: whatever they did to it, nothing leaves it
 LOCKED = ['.sdd/'] + (['docs/shapito/', 'shapito-docs/'] if O.get('path') in ('task', 'story') else [])  # what the owner agreed to is changed by papers.py alone

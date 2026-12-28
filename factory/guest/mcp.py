@@ -1,13 +1,13 @@
 import sys, json, subprocess, os
 allowed = sys.argv[1].split(',') if sys.argv[1] else []
 S = lambda *n: {'type': 'object', 'properties': {x: {'type': 'string'} for x in n}, 'required': list(n)}
-T = {'read_file': ('Read a file', S('path')), 'write_file': ('Write a file', S('path', 'content')), 'run': ('Run a shell command', S('command'))}
+T = {'read_file': ('Read a file', S('path')), 'write_file': ('Write a file', S('path', 'content')), 'run': ('Run a shell command', S('command')), 'stage': ('Run an instrument by its name on the project as it is now; gives a receipt', S('name'))}
 def call(n, a):
     if n not in allowed: return f'tool {n} is not granted', True
     try:
         if n == 'read_file': return open(a['path']).read(), False
         if n == 'write_file': open(a['path'], 'w').write(a['content']); return 'ok', False
-        p = subprocess.run(a['command'], shell=True, capture_output=True, text=True, timeout=100)
+        p = subprocess.run(['stage', a['name']], capture_output=True, text=True, timeout=330) if n == 'stage' else subprocess.run(a['command'], shell=True, capture_output=True, text=True, timeout=100)
         return f'exit {p.returncode}\n{p.stdout}{p.stderr}', p.returncode != 0
     except Exception as e: return str(e), True
 for l in sys.stdin:

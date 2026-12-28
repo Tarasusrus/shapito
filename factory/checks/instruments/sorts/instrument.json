@@ -1,0 +1,1 @@
+{"what": "Sorts list.md.", "run": "sort -o docs/list.md docs/list.md; echo sorted", "must": "any"}

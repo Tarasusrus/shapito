@@ -36,7 +36,7 @@ shapito do NAME       # go on with a work that was left or cut off
 You say what is needed, read back what will be done and how it will be checked, and answer «да». The agents work on a copy
 of your last commit. What you take appears as one commit on a branch `shapito/NAME`; your files and your branch stay as they are.
 A big idea is not built at once. A scout looks at the project, you agree to one page with the goal, then to the requirements; another agent checks them in between.
-You get a branch with documents and no code. Cutting them into works for the factory is not automatic yet.
+The requirements come as a branch with documents. After another yes they are cut into parts, the first part is designed and cut into tasks; you see the list, say yes, and the tasks are built one on top of the other. You look at a finished part, then the next one begins.
 Out of the box the sandbox can check projects in Go, Python and JavaScript without outside packages. There is no network inside,
 so a project that must download its packages is not supported yet.
 
@@ -48,11 +48,13 @@ so a project that must download its packages is not supported yet.
 | `understand.md`, `understand.py` | The agent that understands the request. It has no tools |
 | `talk.py` | Holds the talk. Only this program writes down the owner's yes |
 | `order.py` | The door of the factory: no agreed order, no work |
-| `dags/` | The processes, run by [Dagu](https://github.com/dagu-org/dagu): light, normal, strict, and `path-spec` for requirements |
+| `dags/` | The processes, run by [Dagu](https://github.com/dagu-org/dagu): light, normal, strict, `path-spec` for requirements, `path-story` for one part of them and `path-task` for one task of a part |
 | `step.py`, `roles/`, `tools.json` | One step: a role, what it may do, its sandbox, its record |
 | `guest/` | What runs inside the sandbox ([microsandbox](https://github.com/superradcompany/microsandbox)) |
 | `rules.py` | Says what holds each restriction of a role: a program, nothing yet, or only a request |
 | `papers.py` | Makes documents of the agents' drafts and writes down the owner's yes in them |
+| `plan.py` | From requirements to parts, a design and tasks: checks that no criterion is lost, builds the tasks in order |
+| `strategy.json`, `instruments.py` | Which role must use which [instrument](../instruments/README.md); without its receipt the work is refused |
 | `rejoin.py`, `merge.py`, `said.py` | An old test in the way, handing over, the owner's words on a return |
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
 | `setup.sh`, `image/setup.sh`, `login.sh` | The programs of others and the sandbox; the logins |

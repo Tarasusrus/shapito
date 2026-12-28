@@ -1,0 +1,1 @@
+[{"tool":"write_file","input":{"path":"/work/docs/a.md","content":"x"}},{"tool":"stage","input":{"name":"no-todo"}},{"say":"done, @RECEIPT@"}]

@@ -1,0 +1,1 @@
+{"what": "Looks for a TODO left in the project.", "run": "sh @HERE@/look.sh", "must": "pass"}

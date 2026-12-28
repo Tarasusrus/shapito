@@ -1,0 +1,1 @@
+[{"tool":"Write","input":{"file_path":"/work/docs/list.md","content":"TODO\n"}},{"tool":"mcp__bench__stage","input":{"name":"no-todo"}},{"say":"done, @RECEIPT@"}]

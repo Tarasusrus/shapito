@@ -16,7 +16,7 @@ elif job['program'] == 'claude':
     env.update(DISABLE_AUTOUPDATER='1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
     if job['fake']: env.update(ANTHROPIC_BASE_URL='http://127.0.0.1:18777', ANTHROPIC_API_KEY='fake')
     else: env['CLAUDE_CODE_OAUTH_TOKEN'] = os.environ['CLAUDE_CODE_OAUTH_TOKEN']
-    cmd = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--model', job['model'], '--tools', ','.join(job['native']), '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--permission-mode', 'bypassPermissions', '--no-session-persistence', '--system-prompt', job['prompt']] + (['--json-schema', open(schema).read()] if job['judges'] else [])
+    cmd = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--model', job['model'], '--tools', ','.join(n for n in job['native'] if '__' not in n), *(['--mcp-config', json.dumps({'mcpServers': {'bench': {'command': 'python3', 'args': ['/job/guest/mcp.py', 'stage']}}})] if 'mcp__bench__stage' in job['native'] else []), '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--permission-mode', 'bypassPermissions', '--no-session-persistence', '--system-prompt', job['prompt']] + (['--json-schema', open(schema).read()] if job['judges'] else [])
 else:
     os.makedirs('/home/agent/.codex'); prov = 'model_provider = "fake"\n' if job['fake'] else ''
     open('/home/agent/.codex/config.toml', 'w').write(f'''model = "{job['model']}"
@@ -32,6 +32,7 @@ wire_api = "responses"
 command = "python3"
 args = ["/job/guest/mcp.py", "{','.join(job['native'])}"]
 required = true
+tool_timeout_sec = 330
 [agents]
 enabled = false
 [features]

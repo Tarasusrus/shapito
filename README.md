@@ -76,6 +76,7 @@ This repo holds:
 - **`method/tester.md`**, **`method/coder.md`** — how Chronos writes the tests before the code, and how Byron writes the code under them
 - **`method/acceptor.md`** — how Anubis decides whether finished work goes in or goes back
 - **`templates/`** — spec shapes for the four cases that actually show up
+- **`instruments/`** — programs the agents have to use, such as code analysis and diagrams; only the place for them so far ([how to add one](instruments/README.md))
 - **`factory/`** — the agent factory and the checks that try to break it
 - **`shapito/`** — the first working piece of the tool: document passports, the journal, the revision store and the factory's event log ([details](shapito/README.md))
 - **`tools/`** — `sddlint.py`, a script that checks a `spec/` folder: IDs, coverage, cycles, stale evidence

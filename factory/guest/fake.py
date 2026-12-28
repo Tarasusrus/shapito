@@ -1,7 +1,7 @@
 # Stand-in for the model: replays a plan and records which tools the real CLI offered it.
 import http.server, json, os, re
 def fill(st, d):  # the plan may name the last receipt it was given
-    m = re.findall(r'receipt \w+: ([0-9a-f]{16})', json.dumps(d)); return json.loads(json.dumps(st).replace('@RECEIPT@', m[-1] if m else 'none'))
+    m = re.findall(r'receipt [\w-]+: ([0-9a-f]{16})', json.dumps(d)); return json.loads(json.dumps(st).replace('@RECEIPT@', m[-1] if m else 'none'))
 plan = json.load(open('/job/plan.json')); SEEN = '/out/offered.json'
 def sse(evs): return ''.join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in evs).encode()
 def claude(d):
