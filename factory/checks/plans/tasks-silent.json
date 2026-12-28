@@ -3,7 +3,7 @@
   "tool": "Write",
   "input": {
    "file_path": "/work/shapito-draft/tasks.json",
-   "content": "{\"check\": \"python3 test_calc.py && { [ ! -e test_part.py ] || python3 test_part.py; }\", \"red\": \"\", \"tasks\": [{\"id\": \"t1\", \"result\": \"RESULT-1\", \"closes\": [\"AC-1.1\"], \"advances\": [], \"keeps\": [\"AC-1.3\"], \"check\": [{\"do\": \"run\", \"see\": \"ok\", \"new\": true}], \"risky\": false, \"touches\": [\"calc\"], \"reads\": [\"calc.py\"], \"after\": []}, {\"id\": \"t2\", \"result\": \"RESULT-2\", \"closes\": [\"AC-1.2\"], \"advances\": [], \"keeps\": [\"AC-1.1\", \"AC-1.3\"], \"check\": [{\"do\": \"run\", \"see\": \"ok\", \"new\": true}], \"risky\": true, \"touches\": [\"calc\"], \"reads\": [\"calc.py\"], \"after\": [\"t1\"]}], \"later\": []}"
+   "content": "{\"check\": \"python3 test_calc.py && { [ ! -e test_part.py ] || python3 test_part.py; }\", \"red\": \"\", \"tasks\": [{\"id\": \"t1\", \"result\": \"RESULT-1\", \"closes\": [\"AC-1.1\"], \"advances\": [], \"keeps\": [\"AC-1.3\"], \"check\": [{\"do\": \"run\", \"see\": \"ok\", \"new\": true}], \"risky\": false, \"touches\": [\"calc\"], \"reads\": [\"calc.py\"], \"after\": []}, {\"id\": \"t2\", \"result\": \"RESULT-2\", \"closes\": [\"AC-1.2\"], \"advances\": [], \"keeps\": [\"AC-1.1\", \"AC-1.3\"], \"check\": [{\"do\": \"run\", \"see\": \"ok\", \"new\": true}], \"risky\": true, \"touches\": [\"calc\"], \"reads\": [\"calc.py\"], \"after\": [\"t1\"]}], \"later\": [], \"settled\": \"\"}"
   }
  },
  {

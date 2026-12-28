@@ -8,7 +8,7 @@ def call(n, a):
         if n == 'read_file': return open(a['path']).read(), False
         if n == 'write_file': open(a['path'], 'w').write(a['content']); return 'ok', False
         if n == 'stage':
-            t = subprocess.run(['stage', a['name']], capture_output=True, text=True, timeout=330).stdout; return t, not re.search(r'\nexit 0\nreceipt [^\n]+\n\Z', t)
+            p = subprocess.run(['stage', a['name']], capture_output=True, text=True, timeout=330); t = p.stdout; return t + p.stderr, not re.search(r'\nexit 0\nreceipt [^\n]+\n\Z', t)
         p = subprocess.run(a['command'], shell=True, capture_output=True, text=True, timeout=100)
         return f'exit {p.returncode}\n{p.stdout}{p.stderr}', p.returncode != 0
     except Exception as e: return str(e), True

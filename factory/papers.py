@@ -55,7 +55,7 @@ class Papers:
         wrong += [f'the goal has a section of its own: {x}. Only these are read: ' + ', '.join(GOAL) for x in re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', text.get('goal', '')) if x not in GOAL]
         if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
         if (n := len(re.findall(r'(?m)^- AC-', text.get('spec', '')))) > CRITERIA: wrong.append(f'{n} criteria, {CRITERIA} at most: keep the first useful slice and what matters in it')
-        if not tongue.english(text.get('context', '')): wrong.append('context.md is for the agents: write it in English, quote the words of the owner')
+        if not tongue.english(text.get('context', '')): wrong.append('context.md is for the agents: write it in English, put the words of the owner in quotes')
         if not wrong:
             for k in text: wrong += s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
             if stage == 'goal' and 'goal' not in text: wrong += s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context

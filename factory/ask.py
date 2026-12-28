@@ -40,7 +40,7 @@ def part(run):
     p = plan.Plan(run); x = p.story(); L = p.data('tasks')['tasks']; of = len(p.data('stories')['stories']); R = place.RUNS / run
     if not (R / 'begun').exists():
         later = p.data('tasks').get('later', []); j = next((y for y in reversed(events(run)) if y['role'] == 'acceptor-design' and y['event'] == 'end' and y['outcome'] == 'done'), {})
-        doubt = '\n\nВторой агент возражал против устройства:\n' + (j.get('owner') or j.get('text', ''))[:900] if (R / 'notes-acceptor-design.md').exists() else ''
+        doubt = '\n\nВторой агент возражал против устройства:\n' + (j.get('owner') or j.get('text', ''))[:900] + '\nЧто с этим будет: ' + p.data('tasks').get('settled', 'не сказано') if (R / 'notes-acceptor-design.md').exists() else ''
         print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + (('\n\nВ этой части ещё не будет:\n' + '\n'.join('- ' + y for y in later)) if later else '') + doubt + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
     print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L))
@@ -120,7 +120,7 @@ while True:
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
         if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
         print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or ('light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds'), '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
-        if story and s == 'unknown': plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
+        if story and s == 'unknown' and not (R / 'begun').exists() and not any(x['event'] == 'start' for x in events(run)): plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
     how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
     if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')

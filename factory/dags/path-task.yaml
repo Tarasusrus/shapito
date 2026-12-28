@@ -5,7 +5,7 @@ env: [{SHAPITO_HOME: "@HOME@"}]
 params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}, {name: TESTER, default: "yes"}]
 steps:
   - id: order
-    run: test "${FAKE}" = 1 || python3 order.py need ${RUN} path-task
+    run: python3 order.py need ${RUN} path-task
   - id: works
     depends: [order]
     run: ./go.sh ${RUN} check-first

@@ -18,7 +18,8 @@
   "input": {
    "verdict": "accept",
    "receipt": "@RECEIPT@",
-   "report": "seen"
+   "report": "seen",
+   "owner": "seen"
   }
  },
  {

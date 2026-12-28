@@ -14,6 +14,7 @@ def end(code, outcome, **k):
 def question(q):
     s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() and O.get('path') not in ('story', 'task') else ''))
 def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
+def missing(rc, tail): return rc == 127 and re.search(r': [^/\s:]+: not found', tail)  # a program that is not there, not a script of the project that is yet to be written
 def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
 BASE = os.environ.get('BASE', 'project')
 if not proj.exists():  # a project of the owner is taken as its last commit; what is not committed stays with the owner
@@ -85,6 +86,8 @@ if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='c
 files = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file() and not f.is_symlink()}; shutil.rmtree(job)
 if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, usage=usage, why='the work contains a secret of the factory')
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
+if not (keep / 'end.json').exists() and r.get('plans') and sec >= r['minutes'] * 60:  # it would hang again: the analyst must write another
+    why = f"`{check}` did not end in {r['minutes']} minutes. Write a command that ends by itself."; judge('reject', why); end(5, 'check-failed', why=why, sec=sec)
 if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why=f"the {r['minutes']} minutes were not enough" if sec >= r['minutes'] * 60 else 'the sandbox stopped before the agent finished')
 E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
 head = git('rev-parse', 'HEAD').stdout.strip()
@@ -92,9 +95,9 @@ if r['program'] == 'command':
     tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output'); tail = re.sub(r'\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t -~\xa0-\U0010ffff]', '', tail)[-1500:]
     if r.get('plans'):  # the command the analyst wrote is tried before anybody builds on it
         red = (R / 'red').read_text()
-        if E_['rc'] and (not red or E_['rc'] == 127): why = f'`{check}` exits {E_["rc"]} on the project as it is now. Write a command that works, or say in red why it must fail before the first task.\n{tail}'; judge('reject', why); end(5, 'check-failed', why=why[:600], sec=sec)
+        if E_['rc'] and (not red or missing(E_['rc'], tail)): why = f'`{check}` exits {E_["rc"]} on the project as it is now. Write a command that works, or say in red why it must fail before the first task.\n{tail}'; judge('reject', why); end(5, 'check-failed', why=why[:600], sec=sec)
         end(0, 'done', version=head[:7], sec=sec)
-    if r.get('first') and E_['rc'] and (not O.get('red') or E_['rc'] == 127 and re.search(r': [^/\s:]+: not found', tail)) and not (E_['rc'] == 5 and not O):  # before any agent: the order goes back to those who wrote it
+    if r.get('first') and E_['rc'] and (not O.get('red') or missing(E_['rc'], tail)) and not (E_['rc'] == 5 and not O):  # before any agent: the order goes back to those who wrote it
         question(f'The check of the project does not pass before any work is done.\nCommand: {check}\nExit code: {E_["rc"]}\n{tail}'); end(6, 'asks', why=tail[-600:], sec=sec)
     if r.get('first'): end(0, 'done', version=head[:7], sec=sec)
     if E_['rc']: judge('reject', f"`{check}` exit {E_['rc']}\n{tail}"); end(5, 'check-failed', version=head[:7], why=tail[-300:], sec=sec)

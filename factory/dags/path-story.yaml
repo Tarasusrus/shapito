@@ -8,7 +8,7 @@ handler_on:
   failure: {run: './notify.sh "The work stopped, a person is needed"'}
 steps:
   - id: order
-    run: test "${FAKE}" = 1 || python3 order.py need ${RUN} path-story
+    run: python3 order.py need ${RUN} path-story
   - id: stories
     depends: [order]
     preconditions: [{condition: "python3 plan.py ${RUN} cut"}]
