@@ -14,7 +14,7 @@ def end(code, outcome, **k):
 def question(q):
     s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() and O.get('path') not in ('story', 'task') else ''))
 def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
-def missing(rc, tail): return rc == 127 and re.search(r': [^/\s:]+: not found', tail)  # a program that is not there, not a script of the project that is yet to be written
+def missing(rc, tail): return rc == 127 and re.search(r": [^/\s:]+: (?:command )?not found|env: .?[^/\s:]+: No such file", tail)  # a program that is not there, not a script of the project that is yet to be written
 def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
 BASE = os.environ.get('BASE', 'project')
 if not proj.exists():  # a project of the owner is taken as its last commit; what is not committed stays with the owner

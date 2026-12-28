@@ -31,7 +31,7 @@ A task
   the parts are too entangled. That is a question of structure: return the task to the architect.
 
 Fields of a task: `id`, `result` (what will work), `source` (spec revision, epic, story), `closes` (criteria that hold once it is done),
-`advances` (criteria it moves forward but does not finish), `keeps` (criteria and rules it could break and must not, whether they already hold or come later), `check` (what to run, what to see, each item marked `new` or not; tests are written from it before the code), `risky` (yes or no),
+`advances` (criteria it moves forward but does not finish), `keeps` (ids of criteria it could break and must not, whether they already hold or come later; a rule of the design goes into `check`), `check` (what to run, what to see, each item marked `new` or not; tests are written from it before the code), `risky` (yes or no),
 `touches` (parts of the system; the factory derives permissions from this, so name parts, do not grant rights),
 `reads` (what the coder must read: files and named sections, not whole documents), `after` (task ids), `needs` (what must be supplied from outside before the start, for example an account), `questions` (anything the coder would have to ask;
 a task with questions cannot start).
