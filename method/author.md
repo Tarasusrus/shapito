@@ -36,6 +36,7 @@ Problem: which part of the problem this solves
 - Describe behaviour, not implementation. If a requirement names a mechanism, it must say why no other would do.
 - Every criterion can be checked on its own. Include failures, not only the happy path.
 - In a project that already exists, say what must stay as it is, and check it.
+- Write only the slice that is built first. What comes later gets requirements of its own when its turn comes; until then only make sure nothing here has to be undone for it.
 - Drop a requirement that does not trace back to the goal. Few that matter are better than many.
 - End with `## Limits`: what these requirements cannot guarantee, and why.
 

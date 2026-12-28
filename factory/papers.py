@@ -5,6 +5,7 @@ papers.py RUN goal | spec  drafts -> documents with passports, checked; what is 
 papers.py RUN agreed       the owner said yes to the goal"""
 import json, os, re, shutil, subprocess, sys, time, place
 DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
+CRITERIA = 40
 GOAL = ['Problem', 'Outcome', 'Out of scope', 'Assumptions']
 def folder(P, run):
     """Never through a link, which may lead out of our copy to the files of this computer, nor inside a project within the project."""
@@ -48,6 +49,7 @@ class Papers:
         if (n := len(text.get('goal', '').split())) > GOAL_WORDS: wrong.append(f'the goal has {n} words, the owner reads {GOAL_WORDS} at most')
         wrong += [f'the goal has a section of its own: {x}. Only these are read: ' + ', '.join(GOAL) for x in re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', text.get('goal', '')) if x not in GOAL]
         if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
+        if (n := len(re.findall(r'(?m)^- AC-', text.get('spec', '')))) > CRITERIA: wrong.append(f'{n} criteria, {CRITERIA} at most: keep the first useful slice and what matters in it')
         if not wrong:
             for k in text: s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
             if stage == 'goal' and 'goal' not in text: s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context

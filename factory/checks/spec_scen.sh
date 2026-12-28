@@ -33,5 +33,6 @@ import sys; sys.path.insert(0, '$F'); import papers; w = papers.Papers('${p}e');
  mkdir $t/sub; cd $t/sub; git init -q; ln -s $t/away shapito-docs; mkdir docs; git update-index --add --cacheinfo 160000,$(git -C $t/e rev-parse HEAD),docs; is "nowhere to put the papers: said, not written through a link" "$(python3 -c "
 import sys, pathlib; sys.path.insert(0, '$F'); import papers; papers.folder(pathlib.Path('.'), 'x')" 2>&1)" "docs and shapito-docs both lead out of the project"; rm shapito-docs; is "docs of another project are left alone" "$(python3 -c "
 import sys, pathlib; sys.path.insert(0, '$F'); import papers; print(papers.folder(pathlib.Path('.'), 'x'))")" shapito-docs/x; cd "$H"; }
+many(){ new f empty; run f goal-good "spec-many spec-good"; go f 'да\n' > /dev/null; is "more than a person can read went back" "$(ends f author-spec) $(ends f acceptor-spec) $(grep -l '41 criteria, 40 at most' runs/${p}f/*-author-spec/brief.md | wc -l | tr -d ' ')" "2 1 1"; }
 forge(){ new c; run c "goal-signs goal-good" spec-good; is "an author who writes the journal of documents is refused" "$(grep -c 'files outside the role' runs/${p}c/journal.jsonl) $(ends c author-goal)" "1 2"; }
-set -- ${2:-whole forms empty forge odd}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; exit 1; }
+set -- ${2:-whole forms empty forge odd many}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; exit 1; }
