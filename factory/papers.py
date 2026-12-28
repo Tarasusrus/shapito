@@ -67,6 +67,7 @@ class Papers:
         h = s.commit('goal agreed')
         for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
         s.log(role='owner', event='agreed', document=f'{g[1]}@{g[2]}', version=h[:7]); (s.R / 'goal-agreed').touch()
+    def title(s): return 'Требования: ' + re.sub(r'^(#+|[Тт]ребования:?)\s*', '', re.sub(r'^#+\s*', '', body(s.P / folder(s.P, s.run) / 'spec.md').strip().split('\n')[0]))
     def signed(s):
         """The owner's yes to the requirements goes into the documents themselves; the version with it."""
         done = subprocess.run(['git', '-C', s.P, 'rev-parse', '-q', '--verify', 'refs/shapito/signed'], capture_output=True, text=True).stdout.strip()

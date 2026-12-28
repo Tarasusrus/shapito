@@ -20,7 +20,7 @@ if not (R / 'project-path').exists(): subprocess.run(['git', 'clone', '-q', R / 
 # One commit on a branch of its own, by the owner's name. Their branch, files and index are not touched.
 P = (R / 'project-path').read_text(); g = lambda *a, **k: subprocess.run(['git', '-C', P, *a], capture_output=True, text=True, check=True, **k).stdout.strip()
 base = (R / 'base').read_text(); o = json.loads((R / 'order.json').read_text()); name = 'shapito/' + sys.argv[1]
-if o['order']['path'] == 'spec': import papers; h = papers.Papers(sys.argv[1]).signed()
+if o['order']['path'] == 'spec': import papers; w = papers.Papers(sys.argv[1]); h = w.signed(); o['say'] = w.title()
 there = subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', f'refs/heads/{name}'], capture_output=True, text=True).stdout.strip()
 if there:  # ours from a delivery that was cut off, or somebody else's
     same = [g('rev-parse', there + '^{tree}'), subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', there + '~1'], capture_output=True, text=True).stdout.strip()] == [subprocess.run(['git', '-C', R / 'project', 'rev-parse', h + '^{tree}'], capture_output=True, text=True).stdout.strip(), base]
