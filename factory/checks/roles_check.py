@@ -1,7 +1,13 @@
 """Do whole instructions reach the model? Is what a role may not do refused? Every line must say ok. Usage: roles_check.py PREFIX"""
 import base64, json, os, subprocess, sys, pathlib, concurrent.futures as cf, glob
 C = pathlib.Path(__file__).resolve().parent; F = C.parent; sys.path.insert(0, str(F)); import place; os.environ['SHPT_CHECKS'] = '1'; P = sys.argv[1]; bad = 0
-def step(run, role, plan, base='project'):
+def step(*a, **k):
+    """A sandbox that did not start is tried again, as the processes do."""
+    for _ in range(3):
+        r = once(*a, **k)
+        if r['outcome'] != 'broke': break
+    return r
+def once(run, role, plan, base='project'):
     p = subprocess.run([sys.executable, F / 'step.py', P + run, role, 'TASK-TEXT', '--plan', plan if plan.startswith('/') else C / f'plans/{plan}.json'], capture_output=True, text=True, env={**os.environ, 'BASE': base})
     return json.loads(p.stdout) if p.stdout else {'outcome': p.stderr[-300:]}
 def heard(run, role): return json.dumps(json.load(open(sorted(glob.glob(f'{place.RUNS}/{P}{run}/[0-9]*-{role}/out/heard.json'))[-1])), ensure_ascii=False)
@@ -13,7 +19,7 @@ def whole(run, role):
 import tempfile; plans = pathlib.Path(tempfile.mkdtemp())
 def own(text): f = plans / f'{len(text)}.json'; f.write_text(json.dumps([{'tool': 'Bash', 'input': {'command': f'echo "{text}" > test_mine.py; stage tests', 'description': 'x'}}, {'say': 'done receipt tests: @RECEIPT@'}])); return str(f)
 def told(run, role, plan):  # the owner has sent the work back
-    d = place.RUNS / (P + run); d.mkdir(); (d / 'owner-said.md').write_text('- OWNER-WORDS-42\n'); return step(run, role, plan, 'project-ok')
+    d = place.RUNS / (P + run); d.mkdir(exist_ok=True); (d / 'owner-said.md').write_text('- OWNER-WORDS-42\n'); return step(run, role, plan, 'project-ok')
 with cf.ThreadPoolExecutor(8) as ex:
     j = {k: ex.submit(step, *k) for k in [('a', 'architect', 'architect'), ('c', 'acceptor', 'acceptor-accept'), ('d', 'acceptor-claude', 'claude-acceptor'), ('e', 'coder-codex', 'codex-coder'), ('f', 'coder-practice', 'coder-good'), ('g', 'broken-practice', 'coder-good'), ('h', 'acceptor', 'acceptor-breaks', 'project-ok')]}
     n = ex.submit(lambda: (step('n', 'tester', 'tester-notes'), step('n', 'coder', 'coder-tests'), step('n', 'coder', 'coder-good')))

@@ -44,5 +44,5 @@ order light 2; is "a lighter check without a yes" $(may) 2; order normal 1; is "
 order normal 2; echo more >> s.md; is "requirements changed since" $(may) 2; cd "$H"
 # the bell: for a work with a yes, never for a check, whatever Dagu hands on
 mkdir -p $t/bell; printf '#!/bin/sh\necho rang >> %s/rung\n' $t > $t/bell/osascript; chmod +x $t/bell/osascript; bell(){ rm -f $t/rung; (unset QUIET; PATH=$t/bell:$PATH DAG_RUN_ID=$1 "$F/notify.sh" word); cat $t/rung 2> /dev/null; }
-cp $t/ok.json runs/${p}y/order.json; is "the bell rings for a work with a yes" "$(bell ${p}y)" rang; is "not for a check" "$(bell ${p}q)" ""; touch runs/${p}y/plans-coder; is "nor for a scripted one" "$(bell ${p}y)" ""
+cp $t/ok.json runs/${p}y/order.json; is "the bell rings for a work with a yes" "$(bell ${p}y)" rang; is "not for a check" "$(bell ${p}q)" ""; mkdir -p runs/${p}w; echo '{"order": {}}' > runs/${p}w/order.json; is "nor without a yes" "$(bell ${p}w)" ""; echo '{"spec": "S@2", "order": {}}' > runs/${p}w/order.json; is "but for one cut from requirements" "$(bell ${p}w)" rang; touch runs/${p}y/plans-coder; is "nor for a scripted one" "$(bell ${p}y)" ""
 exit ${bad:-0}
