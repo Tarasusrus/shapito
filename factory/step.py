@@ -31,6 +31,7 @@ texts = [str(F.parent / r['instruction'])] if r['instruction'] else []; texts +=
 bad += [t for t in texts if not os.path.isfile(t) or not open(t).read().strip()]
 if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
 if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
+if not r.get('asks', True): task = task.replace(door.ASK, '')
 if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sent it back and said this. It is a part of the task and stands above what was said before:\n' + (R / 'owner-said.md').read_text()
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
@@ -90,6 +91,7 @@ if r['program'] == 'command':
 if E_['rc']: end(3, 'broke', why=f"agent exit {E_['rc']}", **info)
 if (keep / 'question.md').exists() and not r.get('judges') and r.get('asks', True):  # it does not guess: the owner answers, the work of this step is dropped
     q = (keep / 'question.md').read_text().strip(); question(q); end(6, 'asks', why=q, **info)
+if (keep / 'question.md').exists() and not r.get('asks', True): log('unasked', text=(keep / 'question.md').read_text().strip())  # this role assumes; what it wanted to know is still written down
 did = {c['tool'] for c in calls}
 miss = [t for t in r['must_call'] if not did & set(T[t][r['program']])]
 if miss: end(4, 'refused-result', why=f'never called: {miss}', **info)

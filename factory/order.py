@@ -5,7 +5,8 @@ order.py need ID [PATH]       : called by the first step of every path and by ev
 Exit 2: there is something to ask, printed as {"ask": ...}."""
 import json, os, pathlib, shutil, subprocess, sys, time, place, talk
 F = place.F
-def text(o): return f"{o['task'].strip()}\n\nWho it is for: {o['for_whom']}\nReady when: {o['done_when']}\n{('The check does not pass yet: ' + o['red'] + chr(10)) if o.get('red') else ''}What a mistake costs: {o['if_wrong']}\n\nIf something that matters is not said here and the project does not answer it, do not guess: write the question for the owner to /notes/question.md, in plain Russian, and stop."
+ASK = '\n\nIf something that matters is not said here and the project does not answer it, do not guess: write the question for the owner to /notes/question.md, in plain Russian, and stop.'
+def text(o): return f"{o['task'].strip()}\n\nWho it is for: {o['for_whom']}\nReady when: {o['done_when']}\n{('The check does not pass yet: ' + o['red'] + chr(10)) if o.get('red') else ''}What a mistake costs: {o['if_wrong']}" + ASK
 def cut(w, project):
     """An order cut from requirements whose goal the owner approved needs no yes of its own. Shapito says whether they are accepted and unchanged."""
     o = w.get('order'); spec = str(w.get('spec'))

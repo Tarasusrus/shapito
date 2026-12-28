@@ -1,8 +1,8 @@
 [
  {
-  "tool": "read_file",
+  "tool": "run",
   "input": {
-   "path": "/work/README.md"
+   "command": "cat docs/shapito/*/spec.md"
   }
  },
  {

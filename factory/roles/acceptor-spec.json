@@ -2,11 +2,10 @@
  "program": "codex",
  "model": "gpt-6.2-sol",
  "tools": [
-  "read",
   "run"
  ],
  "must_call": [
-  "read"
+  "run"
  ],
  "delivers": [],
  "minutes": 10,

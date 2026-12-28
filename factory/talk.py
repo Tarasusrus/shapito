@@ -42,7 +42,8 @@ _ADJECTIVE = "(?:(?:легк|строг)(?:ий|ого|ому|им|ом|ие|и�
 _NAME = "(?:" + _ADJECTIVE + "|ответ(?:а|у|ом|е|ы|ов|ам|ами|ах)?)"
 _WAY = "пут(?:ь|и|ем|ей|ям|ями|ях)"
 _BETWEEN = r"[\s\"'«»„“”‘’‹›:,\-‐‑‒–—―−]+"
-_NAMED = re.compile(r"\b(?:" + "|".join(p for p in PATHS if p != "spec")  # calc.spec.js is not our word
+_WORDS = tuple(p for p in PATHS if p != "spec")  # calc.spec.js is not our word
+_NAMED = re.compile(r"\b(?:" + "|".join(_WORDS)
                      + "|" + _NAME + _BETWEEN + _WAY
                     + "|" + _WAY + _BETWEEN + _NAME + r")\b")
 # Direction marks, embeddings, overrides and isolates. Not all of Cf: emoji need the joiner.
@@ -136,7 +137,7 @@ FOR_AGENT = {
     "weaker": 'The path of the order is weaker than "{top}", which was already offered to the owner. '
               'Either offer "{top}" or say in the field "lowered" why the owner wanted less.',
     "named": '"{field}" names a path of the factory. The owner must not see these names: do not use '
-             'the words ' + ", ".join(PATHS) + ' or «лёгкий», «обычный», «строгий», «ответ» next to '
+             'the words ' + ", ".join(_WORDS) + ' or «лёгкий», «обычный», «строгий», «ответ» next to '
              '«путь». Say in plain words what will be done and how it is checked.',
 }
 FIELD_FOR_OWNER = {

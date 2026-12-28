@@ -22,11 +22,16 @@ whole(){ new a; was=$(cd $t/a; git status --porcelain; git log --all --format=%H
  is "their project has not moved" "$(cd $t/a; git status --porcelain; git log --format=%H)" "$was"; }
 empty(){ new b empty; run b goal-good spec-good "judge-reject"; is "an empty project: no scout" "$(ends b scout)" 0
  is "judged twice, shown with the reason" "$(go b 'да\n') $(ends b acceptor-spec) $(grep -c 'НЕ принял' $t/b.out)" "1 2 1"; is "taken against the judge" "$(go b 'да\n') $(branch b) $(grep -c took-against runs/${p}b/journal.jsonl)" "0 1 1"; }
-odd(){ new e; mkdir $t/e/site $t/away; cd $t/e; ln -s $t/away docs; echo '*.md' > .gitignore; git add -A; git commit -qm odd; cd "$H"; run e "goal-long goal-again goal-good" spec-asks
+odd(){ new e; mkdir $t/e/site $t/away; cd $t/e; ln -s $t/away docs; echo '*.md' > .gitignore; git add -A; git commit -qm odd; cd "$H"; run e "goal-long goal-again" spec-asks
  is "a goal too long to read went back" "$(grep -l 'the owner reads 300' runs/${p}e/*-author-goal/brief.md | wc -l | tr -d ' ')" 1; is "refused drafts wait for their author, though the project ignores them" "$(go e '') $(ends e author-goal) $(git -C runs/${p}e/project log --format=%s | grep -c author)" "1 2 2"
  python3 -c "
 import sys; sys.path.insert(0, '$F'); import papers; w = papers.Papers('${p}e'); g = w.docs()['goal']; w.tool('approve', g[1], '-rev', g[2], '-as', 'owner'); w.commit('goal agreed')"; is "a yes that was cut off is written down again" "$(go e 'да\n') $(grep -c 'Sum is right' $t/e.out)" "1 1"; is "a question at the requirements does not throw the goal away" "$(ls runs/${p}e/question.md 2> /dev/null)" ""
  is "a link does not lead the papers out" "$(go e 'да\n') $(ls $t/away | wc -l | tr -d ' ') $(git -C $t/e ls-tree -r --name-only shapito/${p}e | grep -c '^shapito-docs/.*md$')" "0 0 3"
- python3 "$F/merge.py" ${p}e gate > /dev/null; is "what was judged is still the last version" $? 0; }
+ python3 "$F/merge.py" ${p}e gate > /dev/null; is "what was judged is still the last version" $? 0; is "but it is written down" "$(grep -c '"unasked"' runs/${p}e/journal.jsonl)" 1
+ rm runs/${p}e/delivered; python3 "$F/merge.py" ${p}e deliver > /dev/null; is "a delivery cut off at the end is finished" "$? $(cat runs/${p}e/delivered)" "0 shapito/${p}e"
+ rm runs/${p}e/delivered; git -C $t/e update-ref refs/heads/shapito/${p}e HEAD; python3 "$F/merge.py" ${p}e deliver > /dev/null 2>&1; is "a branch that is not ours is left alone" "$? $(ls runs/${p}e/delivered 2> /dev/null)" "1 "
+ mkdir $t/sub; cd $t/sub; git init -q; ln -s $t/away shapito-docs; mkdir docs; git update-index --add --cacheinfo 160000,$(git -C $t/e rev-parse HEAD),docs; is "nowhere to put the papers: said, not written through a link" "$(python3 -c "
+import sys, pathlib; sys.path.insert(0, '$F'); import papers; papers.folder(pathlib.Path('.'), 'x')" 2>&1)" "docs and shapito-docs both lead out of the project"; rm shapito-docs; is "docs of another project are left alone" "$(python3 -c "
+import sys, pathlib; sys.path.insert(0, '$F'); import papers; print(papers.folder(pathlib.Path('.'), 'x'))")" shapito-docs/x; cd "$H"; }
 forge(){ new c; run c "goal-signs goal-good" spec-good; is "an author who writes the journal of documents is refused" "$(grep -c 'files outside the role' runs/${p}c/journal.jsonl) $(ends c author-goal)" "1 2"; }
 set -- ${2:-whole forms empty forge odd}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; exit 1; }

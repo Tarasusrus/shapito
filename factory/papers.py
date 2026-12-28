@@ -7,8 +7,11 @@ import json, os, re, shutil, subprocess, sys, time, place
 DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
 GOAL = ['Problem', 'Outcome', 'Out of scope', 'Assumptions']
 def folder(P, run):
-    """Never through a link: it may lead out of our copy, to the files of this computer."""
-    return f"{'shapito-docs' if any(os.path.islink(P / x) or (P / x).is_file() for x in ('docs', 'docs/shapito')) else 'docs/shapito'}/{run}"
+    """Never through a link, which may lead out of our copy to the files of this computer, nor inside a project within the project."""
+    def free(x): return not (P / x).is_symlink() and not (P / x).is_file() and not subprocess.run(['git', '-C', P, 'ls-files', '-s', '--', x], capture_output=True, text=True).stdout.startswith('160000')
+    for x in (['docs', 'docs/shapito'], ['shapito-docs']):
+        if all(free(y) for y in (*x, f'{x[-1]}/{run}')): return f'{x[-1]}/{run}'
+    sys.exit('docs and shapito-docs both lead out of the project')
 def body(f): return re.sub(r'\A---\n.*?\n---\n', '', f.read_text(), count=1, flags=re.S)
 class Papers:
     def __init__(s, run): s.run, s.R = run, place.RUNS / run; s.P = s.R / 'project'
@@ -64,6 +67,8 @@ class Papers:
         s.log(role='owner', event='agreed', document=f'{g[1]}@{g[2]}', version=h[:7]); (s.R / 'goal-agreed').touch()
     def signed(s):
         """The owner's yes to the requirements goes into the documents themselves; the version with it."""
+        done = subprocess.run(['git', '-C', s.P, 'rev-parse', '-q', '--verify', 'refs/shapito/signed'], capture_output=True, text=True).stdout.strip()
+        if done and s.git('rev-parse', done + '~1') == s.git('rev-parse', 'HEAD'): return done
         d = s.docs()['spec']; s.tool('approve', d[1], '-rev', d[2], '-as', 'owner'); s.tool('ready', s.run); s.stage()
         h = s.git('commit-tree', s.git('write-tree'), '-p', 'HEAD', '-m', 'requirements agreed'); s.git('update-ref', 'refs/shapito/signed', h); return h  # what was judged stays the last version here, so a delivery that was cut off can be repeated
 def old(run):

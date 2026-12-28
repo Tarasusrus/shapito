@@ -20,7 +20,11 @@ if not (R / 'project-path').exists(): subprocess.run(['git', 'clone', '-q', R / 
 # One commit on a branch of its own, by the owner's name. Their branch, files and index are not touched.
 P = (R / 'project-path').read_text(); g = lambda *a, **k: subprocess.run(['git', '-C', P, *a], capture_output=True, text=True, check=True, **k).stdout.strip()
 base = (R / 'base').read_text(); o = json.loads((R / 'order.json').read_text()); name = 'shapito/' + sys.argv[1]
-if subprocess.run(['git', '-C', P, 'show-ref', '-q', '--verify', 'refs/heads/' + name]).returncode == 0: sys.exit(f'the branch {name} is already there')
 if o['order']['path'] == 'spec': import papers; h = papers.Papers(sys.argv[1]).signed()
+there = subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', f'refs/heads/{name}'], capture_output=True, text=True).stdout.strip()
+if there:  # ours from a delivery that was cut off, or somebody else's
+    same = [g('rev-parse', there + '^{tree}'), g('rev-parse', there + '~1')] == [subprocess.run(['git', '-C', R / 'project', 'rev-parse', h + '^{tree}'], capture_output=True, text=True).stdout.strip(), base]
+    if not same: sys.exit(f'the branch {name} is already there')
+    (R / 'delivered').write_text(name); print(name); sys.exit()
 g('fetch', '-q', '--no-tags', '--no-write-fetch-head', str(R / 'project'), h)
 c = g('commit-tree', h + '^{tree}', '-p', base, input=(o.get('say') or o['order']['task']).strip() + '\n'); g('update-ref', 'refs/heads/' + name, c, '0' * 40); (R / 'delivered').write_text(name); print(name)
