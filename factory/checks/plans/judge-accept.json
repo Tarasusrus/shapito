@@ -2,7 +2,7 @@
  {
   "tool": "run",
   "input": {
-   "command": "cat docs/shapito/*/spec.md"
+   "command": "cat docs/shapito/*/spec.md || cat shapito-docs/*/spec.md"
   }
  },
  {

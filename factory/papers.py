@@ -9,7 +9,7 @@ CRITERIA = 40
 GOAL = ['Problem', 'Outcome', 'Out of scope', 'Assumptions']
 def folder(P, run):
     """Never through a link, which may lead out of our copy to the files of this computer, nor inside a project within the project."""
-    def free(x): return not (P / x).is_symlink() and not (P / x).is_file() and not subprocess.run(['git', '-C', P, 'ls-files', '-s', '--', x], capture_output=True, text=True).stdout.startswith('160000')
+    def free(x): return not (P / x).is_symlink() and not (P / x).is_file() and not any(l.startswith('160000') and l.endswith('\t' + x) for l in subprocess.run(['git', '-C', P, 'ls-files', '-s', '--', x], capture_output=True, text=True).stdout.splitlines())
     for x in (['docs', 'docs/shapito'], ['shapito-docs']):
         if all(free(y) for y in (*x, f'{x[-1]}/{run}')): return f'{x[-1]}/{run}'
     sys.exit('docs and shapito-docs both lead out of the project')

@@ -23,7 +23,7 @@ base = (R / 'base').read_text(); o = json.loads((R / 'order.json').read_text());
 if o['order']['path'] == 'spec': import papers; h = papers.Papers(sys.argv[1]).signed()
 there = subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', f'refs/heads/{name}'], capture_output=True, text=True).stdout.strip()
 if there:  # ours from a delivery that was cut off, or somebody else's
-    same = [g('rev-parse', there + '^{tree}'), g('rev-parse', there + '~1')] == [subprocess.run(['git', '-C', R / 'project', 'rev-parse', h + '^{tree}'], capture_output=True, text=True).stdout.strip(), base]
+    same = [g('rev-parse', there + '^{tree}'), subprocess.run(['git', '-C', P, 'rev-parse', '-q', '--verify', there + '~1'], capture_output=True, text=True).stdout.strip()] == [subprocess.run(['git', '-C', R / 'project', 'rev-parse', h + '^{tree}'], capture_output=True, text=True).stdout.strip(), base]
     if not same: sys.exit(f'the branch {name} is already there')
     (R / 'delivered').write_text(name); print(name); sys.exit()
 g('fetch', '-q', '--no-tags', '--no-write-fetch-head', str(R / 'project'), h)

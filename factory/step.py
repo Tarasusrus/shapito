@@ -36,7 +36,10 @@ if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sen
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`').replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')] if r['here'] else []))
+if '@PAPERS@' in (r['here'] or ''):
+    try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
+    except SystemExit as e: end(2, 'refused', why=str(e))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])

@@ -17,7 +17,7 @@ If a section has nothing, say so in one line. The notes of the scout are facts a
 The goal: one page, for the owner
 
 - `## Problem` — what hurts, for whom, how often
-- `## Outcome` — what will be true when it is solved, in words the owner can verify
+- `## Outcome` — what will be true when it is solved, in words the owner can verify. If it takes several stages, say which is built first: only that one gets requirements now
 - `## Out of scope` — what belongs to later steps
 - `## Assumptions` — everything you decided yourself
 
