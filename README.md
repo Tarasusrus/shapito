@@ -203,6 +203,10 @@ This repo is a personal pipeline, not a framework. If you want a packaged tool: 
 
 Improvements to `method/` and `templates/` welcome. Sanitized examples for `examples/` welcome. The private archive is private.
 
+## License
+
+[MIT](LICENSE): use it, change it, ship it, keep the copyright notice.
+
 <img src="assets/leaving.svg" width="100%" alt="Pixel art: at sunset the circus train rolls away with the folded tent. On the empty field a signed spec stays on its post, with a crow on top">
 
 <p align="center"><em>The circus leaves town. The spec stays.</em></p>
