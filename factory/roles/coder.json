@@ -12,7 +12,7 @@
  "delivers": [
   ""
  ],
- "minutes": 10,
+ "minutes": 20,
  "reads_notes": true,
  "instruction": "method/coder.md",
  "practices": [],

@@ -85,7 +85,7 @@ if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='c
 files = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file() and not f.is_symlink()}; shutil.rmtree(job)
 if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, usage=usage, why='the work contains a secret of the factory')
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
-if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why='the sandbox stopped before the agent finished')
+if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why=f"the {r['minutes']} minutes were not enough" if sec >= r['minutes'] * 60 else 'the sandbox stopped before the agent finished')
 E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
 head = git('rev-parse', 'HEAD').stdout.strip()
 if r['program'] == 'command':
