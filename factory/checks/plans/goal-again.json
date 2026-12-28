@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/goal.md",
+   "content": "# Goal\n\n## Problem\nx\n\n## Outcome\nGOAL-TWO\n\n## Out of scope\nx\n\n## Assumptions\nx\n"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

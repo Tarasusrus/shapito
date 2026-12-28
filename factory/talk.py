@@ -30,8 +30,8 @@ import unicodedata
 
 REQUIRED = ("task", "for_whom", "done_when", "check", "if_wrong", "importance", "urgency", "path", "why")
 OPTIONAL = ("lowered", "red")  # red: why the check cannot pass before the work is done
-PATHS = ("strict", "answer", "normal", "light")
-STRENGTH = {"light": 1, "normal": 2, "strict": 3}  # "answer" is outside the scale
+PATHS = ("strict", "answer", "normal", "light", "spec")
+STRENGTH = {"light": 1, "normal": 2, "strict": 3, "spec": 4}  # spec: requirements first, nothing is built yet  # "answer" is outside the scale
 MAX_BAD = 3
 TIMEOUT = 180  # seconds for one answer of the agent
 QUIET = 0.05  # seconds without input after which a paste is over

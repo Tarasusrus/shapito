@@ -1,0 +1,22 @@
+{
+ "program": "claude",
+ "model": "claude-opus-5-6",
+ "tools": [
+  "read",
+  "write"
+ ],
+ "must_call": [
+  "write"
+ ],
+ "delivers": [
+  "shapito-draft/"
+ ],
+ "minutes": 15,
+ "instruction": "method/author.md",
+ "practices": [],
+ "here": "The owner has agreed to the goal. The context, the goal and earlier requirements, if any, are in @PAPERS@. Write the requirements to /work/shapito-draft/spec.md, whole, beginning with a `# ` title and without a passport. Ten requirements at most: if it takes more, the work is too big, keep the first useful slice and name the rest under Limits. Change nothing else in /work. If something is unknown, take the sensible assumption and name it under Limits; ask the owner only if no assumption is sensible.\nYour final message is shown to the owner: four short sentences at most, in plain words, what the requirements promise and what they do not.",
+ "reads_notes": true,
+ "reads_from": [
+  "scout"
+ ]
+}

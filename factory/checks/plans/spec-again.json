@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/spec.md",
+   "content": "# Requirements\n\n### REQ-1 Sum is right again\nProblem: x\n- AC-1.1 WHEN a THEN b SHALL c. Check: d\n\n## Limits\nx\n"
+  }
+ },
+ {
+  "say": "SHORT-WORDS"
+ }
+]

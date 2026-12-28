@@ -35,7 +35,7 @@ if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sen
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`').replace('@PAPERS@', f'/work/docs/shapito/{run}')] if r['here'] else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
@@ -111,7 +111,7 @@ for st, v in r.get('stages', {}).items():
     if not why and last['tree'] != E_['base' if J else 'tree']: why = 'was run on other files than the ones handed over'
     if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not old: why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
-if r.get('judges'): E_['files'] = []  # a judge works on a throwaway copy
+if r.get('judges') or r.get('throwaway'): E_['files'] = []  # their copy is thrown away: whatever they did to it, nothing leaves it
 alien = [f for f in E_['files'] if not any(place.hits(f, d) for d in r['delivers']) or (any(place.hits(f, d) for d in r.get('must_not_touch', [])) and theirs(f))]
 if alien: end(4, 'refused-result', why=f'files outside the role: {alien}', **info)
 if old and last['rc']:  # the author says an old test contradicts the task. The tester decides, without seeing this work; it waits aside

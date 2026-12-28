@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/spec.md",
+   "content": "# Requirements\n\n### REQ-1 a\nProblem: x\n- AC-1.1 WHEN a THEN b\n\n## Limits\nx\n"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

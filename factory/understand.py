@@ -4,7 +4,7 @@ import json, os, pathlib, subprocess, sys, tempfile, place
 F = pathlib.Path(__file__).resolve().parent; S = {'type': 'string'}
 O = ['task', 'for_whom', 'done_when', 'check', 'if_wrong', 'importance', 'urgency', 'path', 'why']
 schema = {'type': 'object', 'additionalProperties': False, 'properties': {'ask': S, 'say': S, 'order': {'type': 'object', 'additionalProperties': False, 'required': O,
-    'properties': {**{k: S for k in O + ['lowered', 'red']}, 'path': {'enum': ['strict', 'normal', 'light']}}}}}
+    'properties': {**{k: S for k in O + ['lowered', 'red']}, 'path': {'enum': ['spec', 'strict', 'normal', 'light']}}}}}
 prompt = (F / 'understand.md').read_text() + '\nGive either only `ask`, or `say` together with `order`.'
 turns = json.load(sys.stdin)['turns']; P = os.environ.get('TALK_PROJECT')
 if P:  # so as not to ask what the project answers

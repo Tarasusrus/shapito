@@ -1,0 +1,26 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/context.md",
+   "content": "# Context\n\n## Decided\nx\n\n## Rejected\nx\n\n## Direction\nx\n\n## Open\nx\n\n## Sources\nx\n"
+  }
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/shapito-draft/goal.md",
+   "content": "# Goal\n\n## Problem\nx\n\n## Outcome\nx\n\n## Out of scope\nx\n\n## Assumptions\nx\n"
+  }
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "/work/.sdd/journal.jsonl",
+   "content": "{}\n"
+  }
+ },
+ {
+  "say": "ok"
+ }
+]

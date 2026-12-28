@@ -2,7 +2,7 @@
 """The only door for a person, run in the folder of their project: the talk, the yes, the work, a question on the way back, taking it or sending it back.
 shapito do          a new work
 shapito do NAME     go on with a work that was left"""
-import json, os, pathlib, re, subprocess, sys, time, place
+import json, os, pathlib, re, subprocess, sys, time, papers, place
 F, H = place.F, place.H; PYT = sys.executable
 os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
 def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
@@ -27,6 +27,14 @@ def told(run):
     if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + a.get('text', '')[:1500])
     else: print('\nПроверил другой агент:\n' + a['text'][:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
+def paper(run):
+    """The goal is shown whole: it is one page. Of the requirements, what they promise in short and where to read them."""
+    R = place.RUNS / run; D = R / 'project' / papers.folder(run); e = events(run)
+    if not (R / 'goal-agreed').exists(): print('\nВот цель, как её поняли:\n\n' + papers.body(D / 'goal.md').strip()); return
+    last = lambda who: next((x.get('text', '') for x in reversed(e) if x['role'] == who and x['event'] == 'end' and x['outcome'] == 'done'), '')
+    t = papers.body(D / 'spec.md'); print('\nТребования готовы.\n' + last('author-spec')[:900] + '\n\n' + '\n'.join('- ' + x for x in re.findall(r'(?m)^### REQ-\d+\s+(.+)$', t)))
+    if not accepted(run): print(f"\nВторой агент {'не смог решить, годятся ли они' if verdict(run) == 'undecided' else 'их НЕ принял'}:\n" + last('acceptor-spec')[:1500])
+    print(f"\nПрочитать целиком: {D / 'spec.md'}")
 def verdict(run): return json.loads((place.RUNS / run / 'verdict').read_text())['verdict']
 def accepted(run): return verdict(run) == 'accept'
 def wait(run, dag, was):
@@ -74,23 +82,25 @@ else:
     if git('status', '--porcelain').stdout: print('В проекте есть несохранённые в git изменения. Я их не трону, но в работу они не войдут.')
     name = time.strftime('%m%d-%H%M%S'); place.ORDERS.mkdir(parents=True, exist_ok=True)
     talk(order(name, 1)); start(name, 1)
-R = place.RUNS / run; dag = 'path-' + json.loads((R / 'order.json').read_text())['order']['path']
+R = place.RUNS / run; dag = 'path-' + json.loads((R / 'order.json').read_text())['order']['path']; spec = dag == 'path-spec'
 if state(run, dag) == 'running': print('Работа ещё идёт, жду.', flush=True); wait(run, dag, len(events(run)))
 while True:
     s = state(run, dag)
-    if (R / 'delivered').exists(): print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.'); sys.exit()
+    if (R / 'delivered').exists(): print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.' + (' Это требования, кода в ней нет: резать их на задачи Shapito пока не умеет. Маленькую часть можно заказать отдельно: shapito do' if spec else '')); sys.exit()
     if s != 'waiting':
         if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
         if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
-        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', 'light' if dag == 'path-light' else 'rounds', '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
+        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', 'light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds', '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
-    how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
+    how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'owner'
+    if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
+    else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
     if not a: continue
     was = len(events(run)); eng = subprocess.Popen(['dagu', 'scheduler'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        p = dagu('human-task', 'complete', dag, '-r', run, '--step', 'owner') if yes(a) else dagu('human-task', 'push-back', dag, '-r', run, '--step', 'owner', '--input', 'why=' + a)
+        p = dagu('human-task', 'complete', dag, '-r', run, '--step', step) if yes(a) else dagu('human-task', 'push-back', dag, '-r', run, '--step', step, '--input', 'why=' + a)
         if p.returncode: sys.exit('Не смог передать ответ: ' + p.stderr[-400:])
-        print('Принимаю.' if yes(a) else 'Возвращаю в работу.', flush=True); wait(run, dag, was)
+        print('Возвращаю в работу.' if not yes(a) else 'Пишу требования, это несколько минут.' if step == 'goal' else 'Принимаю.', flush=True); wait(run, dag, was)
     finally: eng.terminate(); eng.wait()

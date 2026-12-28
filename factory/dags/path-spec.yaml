@@ -1,0 +1,57 @@
+type: graph
+queue: "${params.RUN}"  # each work by itself: a dead one must not hold up the others
+working_dir: "@FACTORY@"
+env: [{SHAPITO_HOME: "@HOME@"}]
+params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}]
+handler_on:
+  wait: {run: './notify.sh "The text is ready, your decision is needed"'}
+  failure: {run: './notify.sh "The work stopped, a person is needed"'}
+steps:
+  - id: order
+    run: test "${FAKE}" = 1 || python3 order.py need ${RUN} path-spec
+  - id: scout
+    depends: [order]
+    preconditions: [{condition: "python3 papers.py ${RUN} old"}]
+    run: ./go.sh ${RUN} scout && { test -s "@HOME@/runs/${RUN}/notes-scout.md" || exit 3; }
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    continue_on: {skipped: true}
+  - id: saidgoal
+    depends: [scout]
+    run: python3 said.py ${RUN}
+  - id: goalrounds
+    depends: [saidgoal]
+    action: dag.run
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: goal}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
+  - id: goalgate
+    depends: [goalrounds]
+    run: python3 merge.py ${RUN} gate
+  - id: goal
+    depends: [goalgate]
+    action: human.task
+    with:
+      prompt: "Is this the goal?"
+      push_back: {rewind_to: saidgoal, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong"}}}}
+  - id: agreed
+    depends: [goal]
+    run: python3 papers.py ${RUN} agreed
+  - id: said
+    depends: [agreed]
+    run: python3 said.py ${RUN}
+  - id: rounds
+    depends: [said]
+    action: dag.run
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: spec}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 2, interval_sec: 1}
+  - id: gate
+    depends: [rounds]
+    run: python3 merge.py ${RUN} gate
+  - id: owner
+    depends: [gate]
+    action: human.task
+    with:
+      prompt: "Accept the requirements?"
+      push_back: {rewind_to: said, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong"}}}}
+  - id: deliver
+    depends: [owner]
+    run: python3 merge.py ${RUN} deliver

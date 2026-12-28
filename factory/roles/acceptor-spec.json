@@ -1,0 +1,17 @@
+{
+ "program": "codex",
+ "model": "gpt-6.2-sol",
+ "tools": [
+  "read",
+  "run"
+ ],
+ "must_call": [
+  "read"
+ ],
+ "delivers": [],
+ "minutes": 10,
+ "judges": true,
+ "instruction": "method/acceptor.md",
+ "practices": [],
+ "here": "The work you judge is requirements, not code: spec.md in @PAPERS@, together with the goal.md the owner agreed to and context.md. The project they are about is /work, a throwaway copy. Their form has been checked by a program.\nThere are no criteria given to you, so judge by these. Would work that meets every requirement reach the goal? Does every requirement serve the goal, or does it add what the owner did not ask for? Can each criterion be checked the way it says, by somebody who knows only this text? Do two of them contradict each other? Is what they say about the project true? Is there an ordinary failure on the way to the goal that no criterion covers?\nAn objection names the requirement, the scenario and what goes wrong. A better wording or one more rare case is a remark and sends nothing back.\nYour final message has three fields: `verdict` is the decision, `receipt` is the word none, `report` is everything else, the objections first."
+}

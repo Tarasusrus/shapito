@@ -1,0 +1,76 @@
+default_mock: {}
+cases:
+  - name: the goal, then the requirements
+    mocks:
+      scout: {precondition: met}
+      goalrounds: {results: [{condition: met}]}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        scout: succeeded
+        goalrounds: {status: succeeded, attempts: 1}
+        goal: succeeded
+        agreed: succeeded
+        rounds: {status: succeeded, attempts: 1}
+        owner: succeeded
+        deliver: succeeded
+        handler_on.wait: succeeded
+  - name: an empty project has no scout
+    mocks:
+      scout: {precondition: not_met}
+      goalrounds: {results: [{condition: met}]}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        scout: skipped
+        goalrounds: {status: succeeded, attempts: 1}
+        deliver: succeeded
+  - name: no requirements without a goal to show
+    mocks:
+      scout: {precondition: met}
+      goalrounds: {results: [{condition: not_met}]}
+      goalgate: {exit_code: 1}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        goalrounds: {status: succeeded, attempts: 3}
+        goal: {status: aborted, attempts: 0}
+        rounds: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+        handler_on.failure: succeeded
+  - name: no requirements if the yes was not written down
+    mocks:
+      scout: {precondition: met}
+      goalrounds: {results: [{condition: met}]}
+      agreed: {exit_code: 1}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        rounds: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: the requirements are judged twice at most
+    mocks:
+      scout: {precondition: met}
+      goalrounds: {results: [{condition: met}]}
+      rounds: {results: [{condition: not_met}]}
+      gate: {exit_code: 1}
+    expect:
+      status: failed
+      steps:
+        rounds: {status: succeeded, attempts: 2}
+        owner: {status: aborted, attempts: 0}
+        deliver: {status: aborted, attempts: 0}
+  - name: a scout that breaks for good stops the work
+    mocks:
+      scout: {precondition: met, exit_code: 3}
+      goalrounds: {results: [{condition: met}]}
+      rounds: {results: [{condition: met}]}
+    expect:
+      status: failed
+      steps:
+        scout: {status: failed, attempts: 3}
+        goalrounds: {status: aborted, attempts: 0}

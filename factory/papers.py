@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Requirements: the agents write drafts, this program makes documents of them. It alone calls `shapito`, so no agent can sign or approve anything.
+papers.py RUN old          is there a project for the scout to read
+papers.py RUN goal | spec  drafts -> documents with passports, checked; what is wrong goes back to the author. Exit 5: sent back
+papers.py RUN agreed       the owner said yes to the goal"""
+import json, os, re, shutil, subprocess, sys, time, place
+DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
+def folder(run): return f'docs/shapito/{run}'
+def body(f): return re.sub(r'\A---\n.*?\n---\n', '', f.read_text(), count=1, flags=re.S)
+class Papers:
+    def __init__(s, run): s.run, s.R = run, place.RUNS / run; s.P = s.R / 'project'
+    def git(s, *a): return subprocess.run(['git', '-C', s.P, '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, check=True).stdout.strip()
+    def tool(s, *a, ok=True):
+        p = subprocess.run([place.H / 'bin/shapito', *a], cwd=s.P, capture_output=True, text=True)
+        if ok and p.returncode: sys.exit(f'shapito {a[0]}: {p.stderr}{p.stdout}')
+        return p
+    def log(s, **k):
+        with open(s.R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), **k}, ensure_ascii=False) + '\n')
+    def docs(s):
+        """kind -> (state, id, revision) of this work."""
+        out = {}
+        for l in s.tool('status').stdout.splitlines():
+            state, ref, work, path = l.split(None, 3)
+            if work == s.run: i, rev = ref.split('@'); out[path.rsplit('/', 1)[1][:-3]] = (state, i, rev)
+        return out
+    def ref(s, *kinds): d = s.docs(); return [f'{d[k][1]}@{d[k][2]}' for k in kinds]
+    def write(s, kind, text, *of):
+        f = s.P / folder(s.run) / f'{kind}.md'; of = s.ref(*of)
+        if kind not in s.docs(): f.parent.mkdir(parents=True, exist_ok=True); s.tool('new', '-kind', kind, '-work', s.run, '-path', str(f.relative_to(s.P)), *(['-from', ','.join(of)] if of else []), '-as', 'author')
+        head = f.read_text()[:-len(body(f)) or None]; new = re.sub(r'(?m)^derived_from:.*$', f"derived_from: [{', '.join(of)}]", head, count=1) + text
+        if new != f.read_text(): f.write_text(new); s.tool('revise', s.docs()[kind][1], '-base', s.docs()[kind][2], '-as', 'author')
+    def commit(s, what): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', 'docs/shapito') if (s.P / x).exists()]); s.git('commit', '-q', '--allow-empty', '-m', what); return s.git('rev-parse', 'HEAD')
+    def make(s, stage):
+        D = s.P / DRAFT; want = ['context', 'goal'] if stage == 'goal' else ['spec']; wrong = []
+        if not (s.P / '.sdd/journal.jsonl').exists(): s.tool('init')
+        if D.is_symlink() or any(f.is_symlink() for f in D.glob('*')): sys.exit('a draft is a link')  # it would read a file of this computer
+        text = {k: (D / f'{k}.md').read_text().strip() + '\n' for k in want if (D / f'{k}.md').is_file()}; have = s.docs()
+        wrong += [f'{DRAFT}/{k}.md is missing' for k in want if k not in text and k not in have] + ([] if text else ['no draft was written'])
+        wrong += [f'{k}.md: write it without a passport, from the title on' for k, t in text.items() if t.startswith('---')]
+        if (n := len(text.get('goal', '').split())) > GOAL_WORDS: wrong.append(f'the goal has {n} words, the owner reads {GOAL_WORDS} at most')
+        if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
+        if not wrong:
+            for k in text: s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
+            if stage == 'goal' and 'goal' not in text: s.write('goal', body(s.P / folder(s.run) / 'goal.md'), 'context')  # it stands on the newest context
+            for k in {'goal': ['context', 'goal'], 'spec': ['context', 'goal', 'spec']}[stage]:
+                p = s.tool('check', s.docs()[k][1], ok=False)
+                if p.returncode: wrong += [f"{k}.md: {l.split(': ', 1)[-1]}" for l in p.stdout.splitlines() if ': ' in l] or [p.stderr]
+        shutil.rmtree(D, ignore_errors=True); h = s.commit(stage); why = '\n'.join(wrong)
+        if wrong or stage == 'goal': (s.R / 'verdict').write_text(json.dumps({'verdict': 'reject' if wrong else 'accept', 'version': h})); (s.R / 'notes').write_text('The form of the documents is wrong:\n' + why if wrong else '')
+        s.log(role='check', event='end', outcome='check-failed' if wrong else 'done', version=h[:7], **({'why': why} if wrong else {})); print(why or h[:7]); sys.exit(5 if wrong else 0)
+    def agreed(s):
+        if s.git('rev-parse', 'HEAD') != (s.R / 'approved-version').read_text(): sys.exit('changed after it was shown')
+        g = s.docs()['goal']; s.tool('approve', g[1], '-rev', g[2], '-as', 'owner'); h = s.commit('goal agreed')
+        for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
+        s.log(role='owner', event='agreed', document=f'{g[1]}@{g[2]}', version=h[:7]); (s.R / 'goal-agreed').touch()
+    def signed(s):
+        """The owner's yes to the requirements goes into the documents themselves; the version with it."""
+        d = s.docs()['spec']; s.tool('approve', d[1], '-rev', d[2], '-as', 'owner'); s.tool('ready', s.run); was = s.git('rev-parse', 'HEAD'); h = s.commit('requirements agreed')
+        s.git('update-ref', 'refs/shapito/signed', h); s.git('reset', '-q', '--soft', was); return h  # what was judged stays the last version here, so a broken delivery can be repeated
+def old(run):
+    """A project with nothing but papers and settings has nothing to scout."""
+    B = os.environ.get('BASE', '')
+    if not B.startswith('/'): return True
+    files = subprocess.run(['git', '-C', B, 'ls-tree', '-r', '--name-only', '-z', 'HEAD'], capture_output=True, text=True, check=True).stdout.split('\0')
+    return any(f and not re.search(r'(^|/)\.|^(readme|license|licence|changelog)[^/]*$|\.(md|txt)$', f, re.I) for f in files)
+if __name__ == '__main__':
+    run, what = sys.argv[1:3]
+    if what == 'old': sys.exit(not old(run))
+    if what == 'agreed': Papers(run).agreed()
+    else: Papers(run).make(what)

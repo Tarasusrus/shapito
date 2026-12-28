@@ -21,5 +21,6 @@ if not (R / 'project-path').exists(): subprocess.run(['git', 'clone', '-q', R / 
 P = (R / 'project-path').read_text(); g = lambda *a, **k: subprocess.run(['git', '-C', P, *a], capture_output=True, text=True, check=True, **k).stdout.strip()
 base = (R / 'base').read_text(); o = json.loads((R / 'order.json').read_text()); name = 'shapito/' + sys.argv[1]
 if subprocess.run(['git', '-C', P, 'show-ref', '-q', '--verify', 'refs/heads/' + name]).returncode == 0: sys.exit(f'the branch {name} is already there')
+if o['order']['path'] == 'spec': import papers; h = papers.Papers(sys.argv[1]).signed()
 g('fetch', '-q', '--no-tags', '--no-write-fetch-head', str(R / 'project'), h)
 c = g('commit-tree', h + '^{tree}', '-p', base, input=(o.get('say') or o['order']['task']).strip() + '\n'); g('update-ref', 'refs/heads/' + name, c, '0' * 40); (R / 'delivered').write_text(name); print(name)

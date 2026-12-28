@@ -60,7 +60,7 @@ RESTRICTIONS = {
         "Без квитанции работа не принимается",
         dict, outcomes),
 }
-FREE = {"program", "model", "practices", "instruction", "here", "reads_notes", "reads_from"}
+FREE = {"program", "model", "practices", "instruction", "here", "reads_notes", "reads_from", "throwaway"}
 SANDBOX = (
     "Песочница: нет сети, кроме связи с моделью; нет доступа к компьютеру владельца, к ключу и к записям",
     "все роли",
