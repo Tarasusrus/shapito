@@ -59,7 +59,7 @@ class Strictness(Base):
 
     def test_talk_and_check(self):
         r = self.talk([offer("normal"), offer("answer", say="ТАЙНА"),
-                       offer("answer", say="Просто отвечу", lowered="спешит")],
+                       offer("answer", say="Просто отвечу", lowered="in a hurry")],
                       ["Отчёт", "проще", "да"])
         assert r.code == 0 and "ТАЙНА" not in r.out and "lowered" in r.calls[2][-1]["text"]
         assert self.check()[0] == 0

@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, rules, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, rules, tongue, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -44,7 +44,7 @@ if '@PAPERS@' in (r['here'] or ''):
     try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
     except SystemExit as e: end(2, 'refused', why=str(e))
 if '@SPEC@' in (r['here'] or ''): r['here'] = r['here'].replace('@SPEC@', f"/work/{papers.folder(proj, run.rsplit('-s', 1)[0])}")
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []) + [tongue.told(r.get('for_owner'))])
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
@@ -115,7 +115,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     try: J = t['form'] or json.loads(text)
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
-    text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', '')
+    text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', ''); info['owner'] = str(J.get('owner') or '')
 def theirs(f): return os.path.lexists(proj / f) and (not git('cat-file', '-e', f"{(R / 'base').read_text()}:{f}").returncode or set(git('log', '--format=%s', (R / 'base').read_text() + '..HEAD', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]})  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
 old = old if any(pathlib.Path(f).name in old for d in r.get('must_not_touch', []) for f in git('-c', 'core.quotepath=false', 'ls-files').stdout.split('\n') if f and place.hits(f, d) and theirs(f)) else ''  # it must name a test that was there
@@ -142,4 +142,5 @@ if E_['files']:
     git('commit', '-qm', role.split('-')[0])
 if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{role}.md')
 if J: judge(J['verdict'], J.get('report', ''))
+if not tongue.english((told or '') + '\n' + (J.get('report', '') if J else '')): log('tongue', why='wrote to the agents in another language')  # nothing is redone for it: that would cost more
 end(0, 'done', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), files=E_['files'], **info)

@@ -24,5 +24,6 @@
  },
  "explains": [
   "@tests"
- ]
+ ],
+ "for_owner": "a question in /notes/question.md"
 }

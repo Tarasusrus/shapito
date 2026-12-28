@@ -39,4 +39,4 @@ Output
   - `## Left to the coder`
 - If the specification is wrong or impossible to build, do not design around it: list it under `## Problems in the specification`.
 
-Write in the language of the specification, briefly.
+Write in English, briefly: only agents read the design.

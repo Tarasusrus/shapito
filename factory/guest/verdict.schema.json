@@ -4,7 +4,8 @@
  "required": [
   "verdict",
   "receipt",
-  "report"
+  "report",
+  "owner"
  ],
  "properties": {
   "verdict": {
@@ -19,6 +20,9 @@
    "type": "string"
   },
   "report": {
+   "type": "string"
+  },
+  "owner": {
    "type": "string"
   }
  }

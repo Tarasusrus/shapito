@@ -27,5 +27,6 @@
  ],
  "reads_from": [
   "coder"
- ]
+ ],
+ "for_owner": "a question in /notes/question.md"
 }

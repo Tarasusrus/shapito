@@ -37,9 +37,9 @@ PROMPT = "Ответь «да», если согласен, или напиши,
 
 
 def order(path="normal", **more):
-    fields = dict(task="Сделать отчёт", for_whom="бухгалтер", done_when="файл открывается",
-                  check="python3 test_x.py", if_wrong="ошибка в налогах", importance="важно", urgency="к пятнице",
-                  path=path, why="деньги")
+    fields = dict(task="Make a report", for_whom="an accountant", done_when="the file opens",
+                  check="python3 test_x.py", if_wrong="wrong taxes", importance="high", urgency="by Friday",
+                  path=path, why="money")
     fields.update(more)
     return fields
 
@@ -307,6 +307,7 @@ class BadAnswers(Base):
             "order is not an object": answer({"say": "ТАЙНА", "order": "ТАЙНА"}),
             "unknown field": offer(say="ТАЙНА", approved="да"),
             "wrong path": offer("Strict", say="ТАЙНА"),
+            "order in Russian": offer(task="ТАЙНА: сделать отчёт"),
             "path in ask": ask("ТАЙНА: строгий путь?"),
             "path in say": offer(say="ТАЙНА light"),
             "lowered is not text": offer(say="ТАЙНА", lowered=5),
@@ -346,21 +347,21 @@ class BadAnswers(Base):
 
     def test_lowering(self):
         r = self.talk([offer("strict"), offer("light", say="ТАЙНА"),
-                       offer("light", say="Проще", lowered="спешит"),
-                       offer("light", say="ТАЙНА"), offer("light", say="Ещё проще", lowered="спешит")],
+                       offer("light", say="Проще", lowered="in a hurry"),
+                       offer("light", say="ТАЙНА"), offer("light", say="Ещё проще", lowered="in a hurry")],
                       ["Отчёт", "проще", "ещё проще", "да"])
         assert r.code == 0 and "ТАЙНА" not in r.out
         for call in (2, 4):
             reason = r.calls[call][-1]
             assert reason["who"] == "program" and "strict" in reason["text"] and "lowered" in reason["text"]
         assert self.record()["offered"] == ["strict", "light", "light"]
-        assert self.check() == (0, order("light", lowered="спешит"))
+        assert self.check() == (0, order("light", lowered="in a hurry"))
 
 
 class Check(Base):
     def setUp(self):
         super().setUp()
-        assert self.talk([offer("strict"), offer("light", lowered="спешит")],
+        assert self.talk([offer("strict"), offer("light", lowered="in a hurry")],
                          ["Отчёт", "проще", "да"]).code == 0
         self.good = self.record()
 

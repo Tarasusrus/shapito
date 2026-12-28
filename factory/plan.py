@@ -5,7 +5,7 @@ plan.py RUN cut       exit 0 if the requirements are not cut into parts yet
 plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
 plan.py RUN planned   is there a plan to show
 plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
-import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place
+import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue
 TASKS, READING, DESIGN_WORDS = 8, 30000, 1500
 SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left to the coder']
 def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
@@ -46,7 +46,7 @@ class Plan(papers.Papers):
         return bad + [f'{c} is not in the requirements' for c in dict.fromkeys(home + [c for x in L for c in x['keeps']]) if c not in known]
     def wrong_design(s, t):
         have = re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', t); n = len(re.sub(r'(?s)```.*?```', '', t).split())
-        return [f'missing section: ## {x}' for x in SECTIONS if x not in have] + ([f'{n} words without the diagrams, {DESIGN_WORDS} at most: leave more to the coder'] if n > DESIGN_WORDS else []) + (['write it without a passport, from the title on'] if t.startswith('---') else [])
+        return [f'missing section: ## {x}' for x in SECTIONS if x not in have] + ([f'{n} words without the diagrams, {DESIGN_WORDS} at most: leave more to the coder'] if n > DESIGN_WORDS else []) + (['write it without a passport, from the title on'] if t.startswith('---') else []) + ([] if tongue.english(t) else ['the design is for the agents: write it in English'])
     def wrong_tasks(s, d):
         known = criteria(s.text('spec')); mine = s.story()['criteria']; L = d['tasks']; bad, seen = [], []
         if not words(d['check']): bad.append('check: one command that checks the whole project')
@@ -58,6 +58,7 @@ class Plan(papers.Papers):
             if not (words(x['result']) and strings(x['closes']) and strings(x['advances']) and strings(x['keeps']) and strings(x['touches']) and strings(x['reads']) and isinstance(x['risky'], bool)): bad.append(f'{i}: result is a text, risky is true or false, closes, advances, keeps, touches and reads are lists of texts')
             if not x['check'] or not all(words(c['do']) and words(c['see']) and isinstance(c['new'], bool) for c in x['check']): bad.append(f'{i}: check is a list of do, see and new')
             bad += [f'{i} is after {a}, which does not come before it' for a in x['after'] if a not in seen] + [f'{i}: {c} is not in the requirements' for c in x['closes'] + x['advances'] + x['keeps'] if c not in known] + [f'{i} closes {c}, which belongs to another story' for c in x['closes'] if c in known and c not in mine]
+            if not tongue.english(' '.join(f"{c['do']} {c['see']}" for c in x['check'])): bad.append(f'{i}: check is for the agents, write do and see in English; only result is for the owner')
             size = len(json.dumps(x, ensure_ascii=False))
             for r in x['reads']:
                 f = s.P / r.split('#')[0].split(':')[0].strip()
@@ -82,7 +83,9 @@ class Plan(papers.Papers):
     def task_order(s, k):
         d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
         rel = lambda n: str(s.file(n).relative_to(s.P)); part = lambda head, body: f'\n\n{head}\n{body}' if body else ''
-        t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines(x['keeps']))
+        home = {c: i for i, y in enumerate(s.data('stories')['stories'], 1) for c in y['criteria']}; before = [c for y in L[:k - 1] for c in y['closes']]
+        later = [c for c in x['keeps'] if home[c] > s.n or home[c] == s.n and c not in before]
+        t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
         t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
         return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}

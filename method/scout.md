@@ -19,4 +19,4 @@ The report, one page at most
 - What is broken or contradicts itself.
 - Unknown: what the code does not answer.
 
-Write in the language of the request, in plain words.
+Write in English, in plain words: only agents read the report.

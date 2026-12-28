@@ -43,4 +43,4 @@ Output
 - Remarks that do not block, heaviest first.
 
 The author will see your list and nothing else from you, so write it so that the fault can be reproduced.
-Write in the language of the task, briefly.
+Write to the agents in English, briefly; to the owner in their language.

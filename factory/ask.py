@@ -24,16 +24,16 @@ def told(run):
     d = subprocess.run(['git', '-C', R / 'project', 'diff', '--stat', (R / 'base').read_text(), 'HEAD'], capture_output=True, text=True).stdout.strip().split('\n')
     print('\nЧто изменилось:\n' + '\n'.join(d[-12:])); print('\nИсполнитель пишет:\n' + last('coder', 'coder-codex').get('text', 'ничего')[:900])
     v = json.loads((R / 'verdict').read_text())['version']; a = last('acceptor', 'acceptor-claude'); a = a if a and v.startswith(a['version']) else {}  # what it said about another version is not about this one
-    if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + a.get('text', '')[:1500])
-    else: print('\nПроверил другой агент:\n' + a['text'][:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
+    if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + (a.get('owner') or a.get('text', ''))[:1500])
+    else: print('\nПроверил другой агент:\n' + (a.get('owner') or a['text'])[:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
 def paper(run):
     """The goal is shown whole: it is one page. Of the requirements, what they promise in short and where to read them."""
     R = place.RUNS / run; D = R / 'project' / papers.folder(R / 'project', run); e = events(run)
     if not (R / 'goal-agreed').exists(): print('\nВот цель, как её поняли:\n\n' + papers.body(D / 'goal.md').strip()); return
-    last = lambda who: next((x.get('text', '') for x in reversed(e) if x['role'] == who and x['event'] == 'end' and x['outcome'] == 'done'), '')
+    last = lambda who, what='text': next((x.get(what) or x.get('text', '') for x in reversed(e) if x['role'] == who and x['event'] == 'end' and x['outcome'] == 'done'), '')
     t = papers.body(D / 'spec.md'); print('\nТребования готовы.\n' + last('author-spec')[:900] + '\n\n' + '\n'.join('- ' + (x or n) for n, x in re.findall(r'(?m)^### (REQ-\d+)\b[ \t:.–—-]*(.*)$', t)))
-    if not accepted(run): print(f"\nВторой агент {'не смог решить, годятся ли они' if verdict(run) == 'undecided' else 'их НЕ принял'}:\n" + last('acceptor-spec')[:1500])
+    if not accepted(run): print(f"\nВторой агент {'не смог решить, годятся ли они' if verdict(run) == 'undecided' else 'их НЕ принял'}:\n" + last('acceptor-spec', 'owner')[:1500])
     print(f"\nПрочитать целиком: {D / 'spec.md'}")
 def part(run):
     """Before the building: what the part gives and what it takes. After it: what was built and what the second agent says."""
@@ -42,7 +42,7 @@ def part(run):
         print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
     print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L))
-    print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + last.get('text', '')[:1500]))
+    print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + (last.get('owner') or last.get('text', ''))[:1500]))
     al = [y for f in place.RUNS.glob(run + '*/journal.jsonl') if f.parent.name == run or f.parent.name.startswith(run + '-t') for y in map(json.loads, open(f))]; u = [y.get('usage') or {} for y in al if y['event'] == 'end']
     print(f"\nАгенты работали {round(sum(y.get('sec', 0) for y in al if y['event'] == 'end') / 60)} мин, токенов: {sum(y.get('in', 0) + y.get('out', 0) for y in u) // 1000} тыс.\nПосмотреть целиком: {R / 'project'}")
 def verdict(run): return json.loads((place.RUNS / run / 'verdict').read_text())['verdict']

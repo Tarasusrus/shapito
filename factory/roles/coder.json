@@ -29,5 +29,6 @@
    "run": "@check",
    "must": "pass"
   }
- }
+ },
+ "for_owner": "your final message, three short sentences and the receipt, and a question in /notes/question.md"
 }

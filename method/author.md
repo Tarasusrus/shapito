@@ -40,4 +40,4 @@ Problem: which part of the problem this solves
 - Drop a requirement that does not trace back to the goal. Few that matter are better than many.
 - End with `## Limits`: what these requirements cannot guarantee, and why.
 
-Write in the language of the request, briefly. In Russian address the owner as «ты».
+The goal and the requirements are for the owner: write them in their language, briefly, in Russian address them as «ты». The context is for the agents: in English.

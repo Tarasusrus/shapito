@@ -3,7 +3,7 @@
 papers.py RUN old          is there a project for the scout to read
 papers.py RUN goal | spec | stories | design | tasks  drafts -> documents with passports, checked; what is wrong goes back to the author. Exit 5: sent back
 papers.py RUN agreed       the owner said yes to the goal"""
-import json, os, re, shutil, subprocess, sys, time, place
+import json, os, re, shutil, subprocess, sys, time, place, tongue
 DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
 CRITERIA = 40
 GOAL = ['Problem', 'Outcome', 'Out of scope', 'Assumptions']
@@ -55,6 +55,7 @@ class Papers:
         wrong += [f'the goal has a section of its own: {x}. Only these are read: ' + ', '.join(GOAL) for x in re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', text.get('goal', '')) if x not in GOAL]
         if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
         if (n := len(re.findall(r'(?m)^- AC-', text.get('spec', '')))) > CRITERIA: wrong.append(f'{n} criteria, {CRITERIA} at most: keep the first useful slice and what matters in it')
+        if not tongue.english(text.get('context', '')): wrong.append('context.md is for the agents: write it in English, quote the words of the owner')
         if not wrong:
             for k in text: wrong += s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
             if stage == 'goal' and 'goal' not in text: wrong += s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context

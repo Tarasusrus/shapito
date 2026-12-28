@@ -46,4 +46,4 @@ Output
 
 Before the design exists, `tasks` is empty.
 
-Write in the language of the specification, briefly.
+What the owner reads (`title`, `why`, `result`) is in the language of the specification; the rest is for agents: in English, briefly.

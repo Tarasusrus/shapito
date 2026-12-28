@@ -19,5 +19,6 @@
  "reads_from": [
   "scout"
  ],
- "asks": false
+ "asks": false,
+ "for_owner": "spec.md and your final message"
 }

@@ -32,4 +32,4 @@ Output
 - If you departed from the task, the reason goes into the work, next to the place where you did it. The acceptor does not see your report.
 - A short report: what is done, what is not, what you had to read beyond `reads`.
 
-Write in the language of the task, briefly.
+Write to the agents in English, briefly; to the owner in their language.

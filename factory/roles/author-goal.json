@@ -18,5 +18,6 @@
  "reads_notes": true,
  "reads_from": [
   "scout"
- ]
+ ],
+ "for_owner": "goal.md and a question in /notes/question.md (context.md is for the agents, in English)"
 }

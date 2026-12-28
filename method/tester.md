@@ -36,4 +36,4 @@ Output
 - The tests, in the project, where its tests live. Nothing else in the project changes.
 - `tests.md`, outside the project: item of `check` or `keeps` → test → the mistake it catches; assumptions about names; what is left untested and why.
 
-Write in the language of the task, briefly.
+Write to the agents in English, briefly.

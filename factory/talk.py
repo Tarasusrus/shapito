@@ -24,6 +24,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
+
+import tongue
 import termios
 import time
 import unicodedata
@@ -136,6 +138,8 @@ FOR_AGENT = {
     "path": '"path" must be exactly one of: ' + ", ".join(PATHS) + ".",
     "weaker": 'The path of the order is weaker than "{top}", which was already offered to the owner. '
               'Either offer "{top}" or say in the field "lowered" why the owner wanted less.',
+    "english": '"{field}" is read by the agents only: write it in English, words of the product in quotes. '
+               'Only "say" and "ask" are for the owner, in Russian.',
     "named": '"{field}" names a path of the factory. The owner must not see these names: do not use '
              'the words ' + ", ".join(_WORDS) + ' or «лёгкий», «обычный», «строгий», «ответ» next to '
              '«путь». Say in plain words what will be done and how it is checked.',
@@ -221,6 +225,9 @@ def call_agent(turns, offered):
         problem = order_problem(answer["order"], offered)
         if problem:
             return None, for_agent(*problem, offered)
+        for name, text in answer["order"].items():
+            if name != "check" and not tongue.english(text):
+                return None, for_agent("english", name)
     return answer, None
 
 
