@@ -24,10 +24,13 @@ def read(f, project=None):
     if p.returncode: print(p.stdout.strip() or json.dumps({'ask': 'Задание не читается.'}, ensure_ascii=False)); sys.exit(2)
     return json.loads(p.stdout)
 def no(why): print(json.dumps({'ask': why}, ensure_ascii=False)); sys.exit(2)
+def path_of(f):
+    try: return json.loads(f.read_text())['order']['path']
+    except (ValueError, KeyError, TypeError): return None
 def need(run, path=None, task=None):
     f = place.RUNS / run / 'order.json'
     if not f.exists(): no('Нет задания, с которым ты согласился.')
-    q = place.RUNS / run / 'project-path'; c = place.RUNS / run / 'project'; o = read(f, c if (c / '.sdd').exists() else q.read_text() if q.exists() else None)
+    q = place.RUNS / run / 'project-path'; c = place.RUNS / run / 'project'; o = read(f, c if path_of(f) in ('story', 'task') else q.read_text() if q.exists() else None)
     if path and path != 'path-' + o['path']: no('Работу запускают не так, как ты согласился.')
     if task is not None and task.strip() != text(o).strip(): no('Работа отличается от той, с которой ты согласился.')
     return o

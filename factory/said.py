@@ -12,4 +12,4 @@ head = subprocess.run(['git', '-C', R / 'project', 'rev-parse', 'HEAD'], capture
 (R / 'verdict').write_text(json.dumps({'verdict': 'reject', 'version': head})); (R / 'notes').write_text('The owner sent the work back, their words are above.')
 with open(R / 'owner-said.md', 'a') as f: f.write('- ' + why + '\n')
 with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'role': 'owner', 'event': 'returned', 'version': head[:7], 'why': why}, ensure_ascii=False) + '\n')
-seen.write_text(this); count()
+[f.unlink() for f in R.glob('made-*')]; seen.write_text(this); count()

@@ -17,3 +17,9 @@ steps:
     preconditions: [{condition: "test -f roles/acceptor-${PAPER}.json && test $(./last.sh ${RUN} check) = done"}]
     run: ./go.sh ${RUN} acceptor-${PAPER}
     retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+  - id: trial
+    depends: [paper]
+    preconditions: [{condition: "test ${PAPER} = tasks && test $(./last.sh ${RUN} check) = done"}]
+    run: ./go.sh ${RUN} check-plan
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    continue_on: {exit_code: [5], mark_success: true}

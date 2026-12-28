@@ -1,0 +1,13 @@
+{
+ "program": "command",
+ "model": null,
+ "tools": [],
+ "must_call": [],
+ "delivers": [],
+ "minutes": 5,
+ "command": "@check",
+ "instruction": null,
+ "practices": [],
+ "here": "",
+ "plans": true
+}

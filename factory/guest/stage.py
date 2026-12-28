@@ -3,7 +3,10 @@ import json, os, secrets, socket, subprocess, sys, tempfile
 def tree():
     # what exactly the project looks like now, without touching the index used for the result
     i = tempfile.mktemp(dir='/root'); g = ['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work']; e = {**os.environ, 'GIT_INDEX_FILE': i}
-    subprocess.run([*g, 'add', '-A'], env=e, capture_output=True); t = subprocess.run([*g, 'write-tree'], env=e, capture_output=True, text=True).stdout.strip(); os.path.exists(i) and os.remove(i); return t
+    subprocess.run([*g, 'add', '-A'], env=e, capture_output=True)
+    for d in json.load(open('/job/job.json')).get('delivers', []):  # handed over even if the project ignores it, so it counts here too
+        if os.path.exists('/work/' + d): subprocess.run([*g, 'add', '-f', d], env=e, capture_output=True)
+    t = subprocess.run([*g, 'write-tree'], env=e, capture_output=True, text=True).stdout.strip(); os.path.exists(i) and os.remove(i); return t
 def serve(stages):
     s = socket.socket(socket.AF_UNIX); s.bind('/run/stage.sock'); os.chmod('/run/stage.sock', 0o666); s.listen(4)
     while True:

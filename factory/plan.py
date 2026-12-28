@@ -34,6 +34,8 @@ class Plan(papers.Papers):
         elif not wrong and stage == 'design': wrong = s.write('design', f.read_text().strip() + '\n', spec, at('stories', s.work))
         elif not wrong:
             show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)); wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
+        if not wrong and stage == 'tasks': (s.R / 'check').write_text(d['check']); (s.R / 'red').write_text(d['red'].strip())
+        if not wrong: (s.R / f'made-{stage}').touch()  # said.py takes it away when the owner sends the plan back: what they refused is not shown again as new
         s.close(stage, wrong, stage != 'design')
     def wrong_stories(s, d):
         known = criteria(s.text('spec')); L = d['stories']; home = [c for x in L for c in x['criteria']]; bad = []
@@ -69,12 +71,13 @@ class Plan(papers.Papers):
     # --- between the steps ---
     def settle(s, name, back):
         """Is there an accepted document of that name; if not, the rounds before it are to be tried again."""
-        if s.docs().get(name, ' ')[0] != 'accepted': (s.R / 'nothing-to-show').write_text(back); sys.exit(f'there is no {name}')
+        v = s.R / 'verdict'; v = json.loads(v.read_text())['verdict'] if v.exists() else ''
+        if s.docs().get(name, ' ')[0] != 'accepted' or not (s.R / f'made-{name}').exists() or name == 'tasks' and v != 'accept': (s.R / 'nothing-to-show').write_text(back); sys.exit(f'there is no {name}')
     def designed(s):
         s.settle('design', 'designrounds'); v = json.loads((s.R / 'verdict').read_text())['verdict']; left = s.R / 'notes-acceptor-design.md'; left.unlink(missing_ok=True)
         if v != 'accept': left.write_text((s.R / 'notes').read_text()); s.log(role='shapito', event='design-disputed', verdict=v)  # judged twice at most: the rest is a matter for the tasks and their tests
         for f in ('verdict', 'notes'): (s.R / f).unlink(missing_ok=True)
-    def planned(s): s.settle('tasks', 'taskrounds'); d = s.data('tasks'); (s.R / 'check').write_text(d['check'])
+    def planned(s): s.settle('tasks', 'taskrounds')
     # --- the tasks ---
     def task_order(s, k):
         d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
@@ -84,7 +87,7 @@ class Plan(papers.Papers):
         t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
         return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
     def build(s):
-        fake = os.environ.get('FAKE') == '1'
+        import order as door; fake = os.environ.get('FAKE') == '1'
         if not (s.R / 'begun').exists():
             for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
             (s.R / 'begun').touch(); s.log(role='owner', event='begun')
@@ -92,15 +95,17 @@ class Plan(papers.Papers):
             done = s.R / f'built-{k}'
             if done.exists(): continue
             tries = sorted(place.RUNS.glob(f'{s.run}-t{k}-*/order.json'), key=lambda f: int(f.parent.name.rsplit('-', 1)[1])); n = len(tries); sub = f'{s.run}-t{k}-{n}'; S = place.RUNS / sub
+            def start(w): return ['start', f'--run-id={sub}', 'path-task', '--', f'RUN={sub}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), f'BASE={s.P}', f"TESTER={'yes' if x['risky'] or sum(c['new'] for c in x['check']) > 1 else 'no'}"]
             if not n or (S / 'question.md').exists():  # an answered question starts the task again, with the answer
-                sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True); (S / 'project-path').write_text(str(s.P))
+                sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True, exist_ok=True); (S / 'project-path').write_text(str(s.P))
                 if (s.R / 'owner-said.md').exists(): shutil.copy(s.R / 'owner-said.md', S)
                 for f in s.R.glob('plans-task-*'): shutil.copy(f, S / f.name.replace('-task', '', 1))
-                import order as door; w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub); new = sum(c['new'] for c in x['check'])
-                run = ['start', f'--run-id={sub}', 'path-task', '--', f'RUN={sub}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), f'BASE={s.P}', f"TESTER={'yes' if x['risky'] or new > 1 else 'no'}"]
+                w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub)
+                run = start(w)
             else:
                 while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
                 stuck = S / 'nothing-to-show'; run = ['retry', f'--run-id={sub}', *(['--step', 'rounds', '--downstream'] if stuck.exists() else []), 'path-task']; stuck.unlink(missing_ok=True)
+                if now == 'unknown': run = start(json.loads((S / 'order.json').read_text()))  # cut off before its process began
             if not (S / 'delivered').exists(): subprocess.run(['dagu', *run], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if (S / 'question.md').exists(): shutil.copy(S / 'question.md', s.R / 'question.md'); s.log(role='shapito', event='end', outcome='asks', task=x['id'], why=(S / 'question.md').read_text()[:600]); sys.exit(6)
             if not (S / 'delivered').exists():
@@ -123,9 +128,10 @@ def begin(run, project, fake=False):
     if d.get('spec', ' ')[0] != 'accepted': shutil.rmtree(R); sys.exit(f'Не нашёл принятых требований ни в ветке {last}, ни в текущей. Верни ветку и запусти снова.')
     o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part.'
     w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
-    import order as door
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
-    (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); place.dags()
+    (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)
+def launch(run, fake=False):
+    import order as door; R = place.RUNS / run; w = json.loads((R / 'order.json').read_text()); project = (R / 'project-path').read_text(); place.dags()
     with open(place.RUNS / f'{run}.log', 'w') as log: subprocess.run(['dagu', 'start', f'--run-id={run}', 'path-story', '--', f'RUN={run}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), 'BASE=' + project], stdout=log, stderr=log, start_new_session=True)
 if __name__ == '__main__':
     run, what = sys.argv[1:3]; p = Plan(run)

@@ -2,12 +2,13 @@
 
 Запуск из папки проекта: python3 rules.py. Читает roles/*.json и breach.json, печатает Markdown.
 """
+import instruments
 import json
 import pathlib
 import place
 import sys
 
-TOOLS = {"read": "чтение", "write": "запись", "run": "запуск команд"}
+TOOLS = {"read": "чтение", "write": "запись", "run": "запуск команд", "stage": "запуск назначенных инструментов"}
 # with a folder as an argument both are taken from it
 ROLES, TRIED = (pathlib.Path(sys.argv[1]),) * 2 if __name__ == "__main__" and len(sys.argv) > 1 else (place.F, place.H)
 OUTCOMES = {"pass": "проверка должна пройти", "fail": "проверка должна закончиться ошибкой", "any": "проверку нужно запустить, исход любой"}
@@ -95,6 +96,14 @@ def load_roles():
                if field not in RESTRICTIONS and field not in FREE]
     if unknown:
         raise BadInput("\n".join(unknown))
+    strategy = ROLES / "strategy.json"
+    if strategy.exists():
+        try:
+            for path in instruments.load(strategy):
+                for role, data in roles.items():
+                    data["stages"] = {**instruments.of(role, path, strategy), **data.get("stages", {})}
+        except instruments.Bad as error:
+            raise BadInput(str(error))
     for role, data in roles.items():
         for field, (_, _, kind, _) in RESTRICTIONS.items():
             value = data.get(field)

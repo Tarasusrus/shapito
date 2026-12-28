@@ -4,40 +4,48 @@ cases:
     mocks:
       paper: {precondition: met}
       acceptor: {precondition: met}
+      trial: {precondition: met}
     expect:
       status: succeeded
       steps:
         author: {status: succeeded, attempts: 1}
         paper: succeeded
         acceptor: succeeded
+        trial: succeeded
   - name: a refused draft makes no document
     mocks:
       author: {exit_code: 4}
       paper: {precondition: not_met}
       acceptor: {precondition: not_met}
+      trial: {precondition: not_met}
     expect:
       status: succeeded
       steps:
         author: {attempts: 1}
         paper: skipped
         acceptor: skipped
+        trial: skipped
   - name: a wrong form does not reach the acceptor
     mocks:
       paper: {precondition: met, exit_code: 5}
       acceptor: {precondition: not_met}
+      trial: {precondition: not_met}
     expect:
       status: succeeded
       steps:
         paper: {attempts: 1}
         acceptor: skipped
+        trial: skipped
   - name: a broken author stops the round
     mocks:
       author: {exit_code: 3}
       paper: {precondition: met}
       acceptor: {precondition: met}
+      trial: {precondition: met}
     expect:
       status: failed
       steps:
         author: {status: failed, attempts: 3}
         paper: {status: aborted, attempts: 0}
         acceptor: {status: aborted, attempts: 0}
+        trial: {status: aborted, attempts: 0}

@@ -117,7 +117,8 @@ while True:
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
         if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
-        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or 'light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds', '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
+        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or ('light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds'), '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
+        if story and s == 'unknown': plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
     how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
     if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')

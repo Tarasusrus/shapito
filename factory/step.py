@@ -90,6 +90,10 @@ E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=
 head = git('rev-parse', 'HEAD').stdout.strip()
 if r['program'] == 'command':
     tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output'); tail = re.sub(r'\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t -~\xa0-\U0010ffff]', '', tail)[-1500:]
+    if r.get('plans'):  # the command the analyst wrote is tried before anybody builds on it
+        red = (R / 'red').read_text()
+        if E_['rc'] and (not red or E_['rc'] == 127): why = f'`{check}` exits {E_["rc"]} on the project as it is now. Write a command that works, or say in red why it must fail before the first task.\n{tail}'; judge('reject', why); end(5, 'check-failed', why=why[:600], sec=sec)
+        end(0, 'done', version=head[:7], sec=sec)
     if r.get('first') and E_['rc'] and (not O.get('red') or E_['rc'] == 127 and re.search(r': [^/\s:]+: not found', tail)) and not (E_['rc'] == 5 and not O):  # before any agent: the order goes back to those who wrote it
         question(f'The check of the project does not pass before any work is done.\nCommand: {check}\nExit code: {E_["rc"]}\n{tail}'); end(6, 'asks', why=tail[-600:], sec=sec)
     if r.get('first'): end(0, 'done', version=head[:7], sec=sec)

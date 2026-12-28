@@ -13,6 +13,10 @@ def folder(name):
 def of(role, path, strategy=None):
     """name -> {what, run, must, folder}, in the order of the strategy."""
     s = load(pathlib.Path(strategy or place.F / 'strategy.json')); out = {}
+    for p, roles in s.items():  # a slip of the pen must not switch an instrument off
+        if p != '*' and not (place.F / f'dags/path-{p}.yaml').exists(): raise Bad(f'strategy: there is no path {p}')
+        for r in roles if isinstance(roles, dict) else ():
+            if not re.fullmatch(r'[a-z0-9-]+', r) or not place.find('roles', f'{r}.json').exists(): raise Bad(f'strategy: there is no role {r}')
     for p in dict.fromkeys(('*', path)):
         roles = s.get(p, {})
         if not isinstance(roles, dict) or not isinstance(roles.get(role, []), list): raise Bad(f'strategy: {p} must be role -> [instruments]')
