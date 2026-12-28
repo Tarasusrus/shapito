@@ -29,10 +29,10 @@ def told(run):
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
 def paper(run):
     """The goal is shown whole: it is one page. Of the requirements, what they promise in short and where to read them."""
-    R = place.RUNS / run; D = R / 'project' / papers.folder(run); e = events(run)
+    R = place.RUNS / run; D = R / 'project' / papers.folder(R / 'project', run); e = events(run)
     if not (R / 'goal-agreed').exists(): print('\nВот цель, как её поняли:\n\n' + papers.body(D / 'goal.md').strip()); return
     last = lambda who: next((x.get('text', '') for x in reversed(e) if x['role'] == who and x['event'] == 'end' and x['outcome'] == 'done'), '')
-    t = papers.body(D / 'spec.md'); print('\nТребования готовы.\n' + last('author-spec')[:900] + '\n\n' + '\n'.join('- ' + x for x in re.findall(r'(?m)^### REQ-\d+\s+(.+)$', t)))
+    t = papers.body(D / 'spec.md'); print('\nТребования готовы.\n' + last('author-spec')[:900] + '\n\n' + '\n'.join('- ' + (x or n) for n, x in re.findall(r'(?m)^### (REQ-\d+)\b[ \t:.–—-]*(.*)$', t)))
     if not accepted(run): print(f"\nВторой агент {'не смог решить, годятся ли они' if verdict(run) == 'undecided' else 'их НЕ принял'}:\n" + last('acceptor-spec')[:1500])
     print(f"\nПрочитать целиком: {D / 'spec.md'}")
 def verdict(run): return json.loads((place.RUNS / run / 'verdict').read_text())['verdict']

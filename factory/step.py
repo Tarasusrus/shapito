@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import journal_read as trace, limits, rules, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import journal_read as trace, limits, papers, rules, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -35,14 +35,14 @@ if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sen
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`').replace('@PAPERS@', f'/work/docs/shapito/{run}')] if r['here'] else []))
+prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`').replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')] if r['here'] else []))
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
 shutil.copytree(F / 'guest', j / 'guest'); shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
 if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
-json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges'))}, open(j / 'job.json', 'w'))
+json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
@@ -88,7 +88,7 @@ if r['program'] == 'command':
     if r.get('passes_alone'): judge('accept', 'the check passed')  # paths without an acceptor: the owner decides
     end(0, 'done', version=head[:7], sec=sec)
 if E_['rc']: end(3, 'broke', why=f"agent exit {E_['rc']}", **info)
-if (keep / 'question.md').exists() and not r.get('judges'):  # it does not guess: the owner answers, the work of this step is dropped
+if (keep / 'question.md').exists() and not r.get('judges') and r.get('asks', True):  # it does not guess: the owner answers, the work of this step is dropped
     q = (keep / 'question.md').read_text().strip(); question(q); end(6, 'asks', why=q, **info)
 did = {c['tool'] for c in calls}
 miss = [t for t in r['must_call'] if not did & set(T[t][r['program']])]

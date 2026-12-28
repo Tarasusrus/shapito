@@ -8,7 +8,7 @@ run(){ mkdir -p runs/$p$1; echo scout > runs/$p$1/plans-scout; printf '%s\n' $2 
 go(){ printf "$2" | python3 "$F/ask.py" $p$1 >> $t/$1.out 2>&1; echo $?; }
 ends(){ grep -c "\"role\": \"$2\", \"event\": \"start\"" runs/$p$1/journal.jsonl; }
 branch(){ git -C $t/$1 branch --list 'shapito/*' | wc -l | tr -d ' '; }
-forms(){ new d; run d "goal-long goal-good" "spec-hole spec-good"; is "a goal too long to read went back" "$(ends d author-goal) $(grep -l 'the owner reads 300' runs/${p}d/*-author-goal/brief.md | wc -l | tr -d ' ')" "2 1"
+forms(){ new d; run d "goal-asks goal-good" "spec-hole spec-good"; is "a goal that questions the owner went back" "$(ends d author-goal) $(grep -l 'a section of its own: Open' runs/${p}d/*-author-goal/brief.md | wc -l | tr -d ' ')" "2 1"
  go d 'да\n' > /dev/null; is "a criterion without a check went back unjudged" "$(ends d author-spec) $(ends d acceptor-spec) $(grep -l 'does not say how to check' runs/${p}d/*-author-spec/brief.md | wc -l | tr -d ' ')" "2 1 1"; }
 whole(){ new a; was=$(cd $t/a; git status --porcelain; git log --all --format=%H); run a "goal-good goal-again" "spec-good spec-again"
  is "the goal waits for a yes, no requirements yet" "$(go a '') $(grep -c GOAL-ONE $t/a.out) $(ends a author-spec)" "1 1 0"
@@ -18,9 +18,15 @@ whole(){ new a; was=$(cd $t/a; git status --porcelain; git log --all --format=%H
  is "a goal return is not taken for one of the requirements" "$(grep -c '"returned"' runs/${p}a/journal.jsonl)" 1
  is "sent back once more, then taken" "$(go a 'OWNER-SPEC-WORDS\nда\n') $(branch a) $(grep -l OWNER-SPEC-WORDS runs/${p}a/*-author-spec/brief.md | wc -l | tr -d ' ')" "0 1 1"
  git clone -q -b shapito/${p}a $t/a $t/a2 && cd $t/a2 || { is "a branch to look at" none one; return; }; is "the branch holds papers only, all accepted, without drafts" "$($S status | cut -d' ' -f1 | sort | uniq -c | xargs) $(git diff --name-only HEAD~1 | grep -v '^.sdd/' | sort | xargs)" "3 accepted docs/shapito/${p}a/context.md docs/shapito/${p}a/goal.md docs/shapito/${p}a/spec.md"
- is "ready for the next stage" "$($S ready ${p}a > /dev/null; echo $?)" 0; is "both yes are the owner's" "$(grep '"decided"' .sdd/journal.jsonl | grep -c '"owner"')" 2; cd "$H"
+ is "ready for the next stage" "$($S ready ${p}a > /dev/null; echo $?)" 0; is "no lock of ours in it" "$(git ls-files .sdd/lock)" ""; is "both yes are the owner's" "$(grep '"decided"' .sdd/journal.jsonl | grep -c '"owner"')" 2; cd "$H"
  is "their project has not moved" "$(cd $t/a; git status --porcelain; git log --format=%H)" "$was"; }
 empty(){ new b empty; run b goal-good spec-good "judge-reject"; is "an empty project: no scout" "$(ends b scout)" 0
  is "judged twice, shown with the reason" "$(go b 'да\n') $(ends b acceptor-spec) $(grep -c 'НЕ принял' $t/b.out)" "1 2 1"; is "taken against the judge" "$(go b 'да\n') $(branch b) $(grep -c took-against runs/${p}b/journal.jsonl)" "0 1 1"; }
+odd(){ new e; mkdir $t/e/site $t/away; cd $t/e; ln -s $t/away docs; echo '*.md' > .gitignore; git add -A; git commit -qm odd; cd "$H"; run e "goal-long goal-again goal-good" spec-asks
+ is "a goal too long to read went back" "$(grep -l 'the owner reads 300' runs/${p}e/*-author-goal/brief.md | wc -l | tr -d ' ')" 1; is "refused drafts wait for their author, though the project ignores them" "$(go e '') $(ends e author-goal) $(git -C runs/${p}e/project log --format=%s | grep -c author)" "1 2 2"
+ python3 -c "
+import sys; sys.path.insert(0, '$F'); import papers; w = papers.Papers('${p}e'); g = w.docs()['goal']; w.tool('approve', g[1], '-rev', g[2], '-as', 'owner'); w.commit('goal agreed')"; is "a yes that was cut off is written down again" "$(go e 'да\n') $(grep -c 'Sum is right' $t/e.out)" "1 1"; is "a question at the requirements does not throw the goal away" "$(ls runs/${p}e/question.md 2> /dev/null)" ""
+ is "a link does not lead the papers out" "$(go e 'да\n') $(ls $t/away | wc -l | tr -d ' ') $(git -C $t/e ls-tree -r --name-only shapito/${p}e | grep -c '^shapito-docs/.*md$')" "0 0 3"
+ python3 "$F/merge.py" ${p}e gate > /dev/null; is "what was judged is still the last version" $? 0; }
 forge(){ new c; run c "goal-signs goal-good" spec-good; is "an author who writes the journal of documents is refused" "$(grep -c 'files outside the role' runs/${p}c/journal.jsonl) $(ends c author-goal)" "1 2"; }
-set -- ${2:-whole forms empty forge}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; exit 1; }
+set -- ${2:-whole forms empty forge odd}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; exit 1; }

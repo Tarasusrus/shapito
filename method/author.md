@@ -21,7 +21,8 @@ The goal: one page, for the owner
 - `## Out of scope` — what belongs to later steps
 - `## Assumptions` — everything you decided yourself
 
-The owner reads the goal and says yes or no to it. Plain words, no names of files, functions or tools unless the owner used them.
+These four sections and no other. The goal is about what will exist when everything is built, not about this writing.
+The owner reads the goal and says yes or corrects it. It asks them nothing: whatever is unknown is an assumption they can correct, the one that changes most comes first. Plain words, no names of files, functions or tools unless the owner used them.
 
 The requirements
 
@@ -38,4 +39,4 @@ Problem: which part of the problem this solves
 - Drop a requirement that does not trace back to the goal. Few that matter are better than many.
 - End with `## Limits`: what these requirements cannot guarantee, and why.
 
-Write in the language of the request, briefly.
+Write in the language of the request, briefly. In Russian address the owner as «ты».

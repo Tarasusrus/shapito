@@ -14,7 +14,7 @@
  "minutes": 10,
  "instruction": "method/author.md",
  "practices": [],
- "here": "Write the context to /work/shapito-draft/context.md and the goal to /work/shapito-draft/goal.md, whole, each beginning with a `# ` title and without a passport. The goal is at most 300 words. If earlier versions are under /work/docs/shapito, start from the newest one of this work. Change nothing else in /work. Do not write the requirements yet: the owner has to agree to the goal first.\nAsk the owner a question only if the answer would change the goal and there is no sensible assumption; otherwise assume and write it under Assumptions.\nYour final message is shown to nobody.",
+ "here": "Write the context to /work/shapito-draft/context.md and the goal to /work/shapito-draft/goal.md, whole, each beginning with a `# ` title and without a passport. The goal is at most 300 words. If earlier versions are under /work/docs/shapito, start from the newest one of this work. Change nothing else in /work. Do not write the requirements yet: the owner has to agree to the goal first.\nAsk the owner a question only if the answer would change the goal and there is no sensible assumption; otherwise assume and write it under Assumptions.\nYour final message is shown to nobody.\nA draft that is already in /work/shapito-draft was refused for its form: correct it.",
  "reads_notes": true,
  "reads_from": [
   "scout"

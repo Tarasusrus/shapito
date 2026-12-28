@@ -13,5 +13,6 @@
  "instruction": "method/scout.md",
  "practices": [],
  "here": "The project is /work, a throwaway copy: run what you like, nothing you change leaves it. Go, Python and Node with their standard libraries are there, no network: if the project needs packages it has to download, say so. Write the report to /notes/scout.md. Do not ask the owner anything and do not write /notes/question.md: what you do not know goes under Unknown.",
- "throwaway": true
+ "throwaway": true,
+ "asks": false
 }

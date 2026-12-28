@@ -54,6 +54,7 @@ class Strictness(Base):
         assert bad("answer", ["light"]) is None
         for path in talk.PATHS:
             assert bad(path, ["answer"]) is None, path
+        assert bad("spec", ["strict"]) is None and bad("strict", ["spec"]) is None and bad("light", ["strict", "spec"]), "requirements first are not a weaker check"
         assert bad("light", ["strict", "answer"]), "answer must not wash the strict offer away"
 
     def test_talk_and_check(self):

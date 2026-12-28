@@ -5,7 +5,9 @@ A = dict(user=1500, group=1500, extra_groups=[], cwd='/work')
 env = {'HOME': '/home/agent', 'PATH': os.environ['PATH'], 'USER': 'agent', 'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', **{k: v for k, v in os.environ.items() if k in ('SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'CODEX_CA_CERTIFICATE')}}
 shutil.copytree('/job/src', '/work', dirs_exist_ok=True, symlinks=True)
 git = lambda *a, **k: subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', *a], capture_output=True, text=True, **k)
-subprocess.run(['git', 'init', '-q', '--bare', '/root/base.git']); git('add', '-A'); git('-c', 'user.name=f', '-c', 'user.email=f@f', 'commit', '-qm', 'base')
+def add():
+    git('add', '-A'); [git('add', '-f', d) for d in job.get('delivers', []) if os.path.exists('/work/' + d)]  # what a role is there to hand over counts even if the project ignores it
+subprocess.run(['git', 'init', '-q', '--bare', '/root/base.git']); add(); git('-c', 'user.name=f', '-c', 'user.email=f@f', 'commit', '-qm', 'base')
 os.makedirs('/notes'); subprocess.run(['chown', '-R', '1500:1500', '/work', '/notes'])
 if job['fake']:
     srv = subprocess.Popen(['python3', '/job/guest/fake.py'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(.5)
@@ -45,7 +47,7 @@ if job['stages']:
     threading.Thread(target=stage.serve, args=(job['stages'],), daemon=True).start(); time.sleep(.1)
 rc = subprocess.run(cmd, input=job['task'], text=True, env=env, **A).returncode  # its output goes straight to the recorder outside
 subprocess.run(['pkill', '-9', '-u', '1500'])
-git('add', '-A'); raw = subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', 'diff', '--cached', '--name-status', '-z', '--no-renames'], capture_output=True).stdout.decode(errors='surrogateescape').split('\0')[:-1]
+add(); raw = subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', 'diff', '--cached', '--name-status', '-z', '--no-renames'], capture_output=True).stdout.decode(errors='surrogateescape').split('\0')[:-1]
 names, gone = raw[1::2], [f for s, f in zip(raw[::2], raw[1::2]) if s == 'D']
 open('/out/patch', 'wb').write(subprocess.run(['git', '-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '--git-dir=/root/base.git', '--work-tree=/work', 'diff', '--cached', '--binary', '--no-renames'], capture_output=True).stdout)  # bytes: line ends and encodings are not ours
 import glob

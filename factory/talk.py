@@ -31,7 +31,7 @@ import unicodedata
 REQUIRED = ("task", "for_whom", "done_when", "check", "if_wrong", "importance", "urgency", "path", "why")
 OPTIONAL = ("lowered", "red")  # red: why the check cannot pass before the work is done
 PATHS = ("strict", "answer", "normal", "light", "spec")
-STRENGTH = {"light": 1, "normal": 2, "strict": 3, "spec": 4}  # spec: requirements first, nothing is built yet  # "answer" is outside the scale
+STRENGTH = {"light": 1, "normal": 2, "strict": 3}  # "answer" is outside the scale
 MAX_BAD = 3
 TIMEOUT = 180  # seconds for one answer of the agent
 QUIET = 0.05  # seconds without input after which a paste is over
@@ -42,7 +42,8 @@ _ADJECTIVE = "(?:(?:легк|строг)(?:ий|ого|ому|им|ом|ие|и�
 _NAME = "(?:" + _ADJECTIVE + "|ответ(?:а|у|ом|е|ы|ов|ам|ами|ах)?)"
 _WAY = "пут(?:ь|и|ем|ей|ям|ями|ях)"
 _BETWEEN = r"[\s\"'«»„“”‘’‹›:,\-‐‑‒–—―−]+"
-_NAMED = re.compile(r"\b(?:" + "|".join(PATHS) + "|" + _NAME + _BETWEEN + _WAY
+_NAMED = re.compile(r"\b(?:" + "|".join(p for p in PATHS if p != "spec")  # calc.spec.js is not our word
+                     + "|" + _NAME + _BETWEEN + _WAY
                     + "|" + _WAY + _BETWEEN + _NAME + r")\b")
 # Direction marks, embeddings, overrides and isolates. Not all of Cf: emoji need the joiner.
 _DIRECTION = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
@@ -107,8 +108,8 @@ def order_problem(order, offered):
     if order["path"] not in PATHS:
         return "path", "path"
     top = strongest(offered)
-    # "answer" needs a reason exactly where "light" does.
-    if top and STRENGTH.get(order["path"], STRENGTH["light"]) < STRENGTH[top] and lowered:
+    # "spec" builds nothing yet, so there is nothing to check less. "answer" needs a reason exactly where "light" does.
+    if top and order["path"] != "spec" and STRENGTH.get(order["path"], STRENGTH["light"]) < STRENGTH[top] and lowered:
         return "weaker", "lowered"
     return None
 

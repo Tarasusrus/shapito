@@ -5,7 +5,10 @@ papers.py RUN goal | spec  drafts -> documents with passports, checked; what is 
 papers.py RUN agreed       the owner said yes to the goal"""
 import json, os, re, shutil, subprocess, sys, time, place
 DRAFT, GOAL_WORDS, MOST = 'shapito-draft', 300, 10
-def folder(run): return f'docs/shapito/{run}'
+GOAL = ['Problem', 'Outcome', 'Out of scope', 'Assumptions']
+def folder(P, run):
+    """Never through a link: it may lead out of our copy, to the files of this computer."""
+    return f"{'shapito-docs' if any(os.path.islink(P / x) or (P / x).is_file() for x in ('docs', 'docs/shapito')) else 'docs/shapito'}/{run}"
 def body(f): return re.sub(r'\A---\n.*?\n---\n', '', f.read_text(), count=1, flags=re.S)
 class Papers:
     def __init__(s, run): s.run, s.R = run, place.RUNS / run; s.P = s.R / 'project'
@@ -25,38 +28,44 @@ class Papers:
         return out
     def ref(s, *kinds): d = s.docs(); return [f'{d[k][1]}@{d[k][2]}' for k in kinds]
     def write(s, kind, text, *of):
-        f = s.P / folder(s.run) / f'{kind}.md'; of = s.ref(*of)
+        f = s.P / folder(s.P, s.run) / f'{kind}.md'; of = s.ref(*of)
         if kind not in s.docs(): f.parent.mkdir(parents=True, exist_ok=True); s.tool('new', '-kind', kind, '-work', s.run, '-path', str(f.relative_to(s.P)), *(['-from', ','.join(of)] if of else []), '-as', 'author')
         head = f.read_text()[:-len(body(f)) or None]; new = re.sub(r'(?m)^derived_from:.*$', f"derived_from: [{', '.join(of)}]", head, count=1) + text
         if new != f.read_text(): f.write_text(new); s.tool('revise', s.docs()[kind][1], '-base', s.docs()[kind][2], '-as', 'author')
-    def commit(s, what): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', 'docs/shapito') if (s.P / x).exists()]); s.git('commit', '-q', '--allow-empty', '-m', what); return s.git('rev-parse', 'HEAD')
+    def stage(s): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', DRAFT, folder(s.P, s.run)) if (s.P / x).exists()]); s.git('rm', '-q', '--cached', '--ignore-unmatch', '.sdd/lock')  # the project may ignore them
+    def commit(s, what): s.stage(); s.git('commit', '-q', '--allow-empty', '-m', what); return s.git('rev-parse', 'HEAD')
     def make(s, stage):
         D = s.P / DRAFT; want = ['context', 'goal'] if stage == 'goal' else ['spec']; wrong = []
+        if any(x.is_symlink() for x in (s.P / '.sdd', *(s.P / '.sdd').glob('*'), D, *D.glob('*'))):  # it would read or write files of this computer
+            s.log(role='check', event='end', outcome='broke', why='.sdd or a draft is a link to another place'); sys.exit(1)
         if not (s.P / '.sdd/journal.jsonl').exists(): s.tool('init')
-        if D.is_symlink() or any(f.is_symlink() for f in D.glob('*')): sys.exit('a draft is a link')  # it would read a file of this computer
         text = {k: (D / f'{k}.md').read_text().strip() + '\n' for k in want if (D / f'{k}.md').is_file()}; have = s.docs()
         wrong += [f'{DRAFT}/{k}.md is missing' for k in want if k not in text and k not in have] + ([] if text else ['no draft was written'])
         wrong += [f'{k}.md: write it without a passport, from the title on' for k, t in text.items() if t.startswith('---')]
         if (n := len(text.get('goal', '').split())) > GOAL_WORDS: wrong.append(f'the goal has {n} words, the owner reads {GOAL_WORDS} at most')
+        wrong += [f'the goal has a section of its own: {x}. Only these are read: ' + ', '.join(GOAL) for x in re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', text.get('goal', '')) if x not in GOAL]
         if (n := len(re.findall(r'(?m)^### REQ-', text.get('spec', '')))) > MOST: wrong.append(f'{n} requirements, {MOST} at most: keep the first useful slice')
         if not wrong:
             for k in text: s.write(k, text[k], *{'context': [], 'goal': ['context'], 'spec': ['goal', 'context']}[k])
-            if stage == 'goal' and 'goal' not in text: s.write('goal', body(s.P / folder(s.run) / 'goal.md'), 'context')  # it stands on the newest context
+            if stage == 'goal' and 'goal' not in text: s.write('goal', body(s.P / folder(s.P, s.run) / 'goal.md'), 'context')  # it stands on the newest context
             for k in {'goal': ['context', 'goal'], 'spec': ['context', 'goal', 'spec']}[stage]:
                 p = s.tool('check', s.docs()[k][1], ok=False)
                 if p.returncode: wrong += [f"{k}.md: {l.split(': ', 1)[-1]}" for l in p.stdout.splitlines() if ': ' in l] or [p.stderr]
-        shutil.rmtree(D, ignore_errors=True); h = s.commit(stage); why = '\n'.join(wrong)
+        if not wrong: shutil.rmtree(D, ignore_errors=True)  # a refused draft stays: the author corrects it, not invents it again
+        h = s.commit(stage); why = '\n'.join(wrong)
         if wrong or stage == 'goal': (s.R / 'verdict').write_text(json.dumps({'verdict': 'reject' if wrong else 'accept', 'version': h})); (s.R / 'notes').write_text('The form of the documents is wrong:\n' + why if wrong else '')
         s.log(role='check', event='end', outcome='check-failed' if wrong else 'done', version=h[:7], **({'why': why} if wrong else {})); print(why or h[:7]); sys.exit(5 if wrong else 0)
     def agreed(s):
-        if s.git('rev-parse', 'HEAD') != (s.R / 'approved-version').read_text(): sys.exit('changed after it was shown')
-        g = s.docs()['goal']; s.tool('approve', g[1], '-rev', g[2], '-as', 'owner'); h = s.commit('goal agreed')
+        g = s.docs()['goal']  # accepted already: we were cut off in the middle, the rest is done again
+        if g[0] != 'accepted' and s.git('rev-parse', 'HEAD') != (s.R / 'approved-version').read_text(): sys.exit('changed after it was shown')
+        if g[0] != 'accepted': s.tool('approve', g[1], '-rev', g[2], '-as', 'owner')
+        h = s.commit('goal agreed')
         for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
         s.log(role='owner', event='agreed', document=f'{g[1]}@{g[2]}', version=h[:7]); (s.R / 'goal-agreed').touch()
     def signed(s):
         """The owner's yes to the requirements goes into the documents themselves; the version with it."""
-        d = s.docs()['spec']; s.tool('approve', d[1], '-rev', d[2], '-as', 'owner'); s.tool('ready', s.run); was = s.git('rev-parse', 'HEAD'); h = s.commit('requirements agreed')
-        s.git('update-ref', 'refs/shapito/signed', h); s.git('reset', '-q', '--soft', was); return h  # what was judged stays the last version here, so a broken delivery can be repeated
+        d = s.docs()['spec']; s.tool('approve', d[1], '-rev', d[2], '-as', 'owner'); s.tool('ready', s.run); s.stage()
+        h = s.git('commit-tree', s.git('write-tree'), '-p', 'HEAD', '-m', 'requirements agreed'); s.git('update-ref', 'refs/shapito/signed', h); return h  # what was judged stays the last version here, so a delivery that was cut off can be repeated
 def old(run):
     """A project with nothing but papers and settings has nothing to scout."""
     B = os.environ.get('BASE', '')

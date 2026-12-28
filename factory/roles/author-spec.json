@@ -14,9 +14,10 @@
  "minutes": 15,
  "instruction": "method/author.md",
  "practices": [],
- "here": "The owner has agreed to the goal. The context, the goal and earlier requirements, if any, are in @PAPERS@. Write the requirements to /work/shapito-draft/spec.md, whole, beginning with a `# ` title and without a passport. Ten requirements at most: if it takes more, the work is too big, keep the first useful slice and name the rest under Limits. Change nothing else in /work. If something is unknown, take the sensible assumption and name it under Limits; ask the owner only if no assumption is sensible.\nYour final message is shown to the owner: four short sentences at most, in plain words, what the requirements promise and what they do not.",
+ "here": "The owner has agreed to the goal. The context, the goal and earlier requirements, if any, are in @PAPERS@. Write the requirements to /work/shapito-draft/spec.md, whole, beginning with a `# ` title and without a passport. Ten requirements at most: if it takes more, the work is too big, keep the first useful slice and name the rest under Limits. Change nothing else in /work. If something is unknown, take the most sensible assumption and name it under Limits. Do not write /notes/question.md at this stage, whatever the request says: nobody will read it, the owner corrects you when they see the requirements.\nYour final message is shown to the owner: four short sentences at most, in plain words, what the requirements promise and what they do not.\nA draft that is already in /work/shapito-draft was refused for its form: correct it.",
  "reads_notes": true,
  "reads_from": [
   "scout"
- ]
+ ],
+ "asks": false
 }
