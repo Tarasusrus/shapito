@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, rules, tongue, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, prompt as passports, review, rules, tongue, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -24,16 +24,52 @@ if not proj.exists():  # a project of the owner is taken as its last commit; wha
 O = json.loads((R / 'order.json').read_text())['order'] if (R / 'order.json').exists() else {}; check = (R / 'check').read_text() if (R / 'check').exists() else O.get('check') or place.PY  # a part of a bigger work learns its check when it is planned
 at = lambda c: check if c == '@check' else c
 # Roles: build the kit or refuse
-r = json.load(open(place.find('roles', f'{role}.json'))); T = json.load(open(F / 'tools.json'))
+role_path = place.find('roles', f'{role}.json')
+sources = passports.Sources()
+try:
+    raw_role = role_path.read_bytes()
+    r = json.loads(raw_role)
+except (OSError, ValueError, passports.BadPrompt) as e:
+    end(2, 'refused', why=str(e))
+T = json.load(open(F / 'tools.json'))
+code_review = role in review.ROLES
+completed, repairs = 0, 0
+if code_review or role == 'coder':
+    review_lock = review.lock(R)
+    completed, repairs = review.counts(R)
+    if completed >= review.MAX_REVIEWS or role == 'coder' and repairs >= review.MAX_REVIEWS - 1:
+        end(0, 'review-limit', why='the code review budget is exhausted')
+    previous = review.history(R)
+    if code_review and previous:
+        pending = review.describe(review.blockers(previous[-1]))
+        task += '\n\nPrevious review blockers (keep their IDs on this task):\n' + (pending or 'None.')
+        deferred = review.deferred(previous)
+        if deferred:
+            known = '\n'.join(f"{finding['id']}: {finding['title']}" for _, finding in deferred.values())
+            task += '\n\nIDs already assigned to deferred findings. Use a new ID for a new finding:\n' + known
+if r['program'] != 'command':
+    try:
+        r = json.loads(sources.bound(role_path))
+    except (ValueError, passports.BadPrompt) as e:
+        end(2, 'refused', why=str(e))
 nobody = sorted(set(r) - set(rules.RESTRICTIONS) - rules.FREE)
 if nobody and r['program'] != 'command': log('end', outcome='refused'); print(json.dumps({'outcome': 'refused', 'why': f'nobody holds these restrictions of the role: {nobody}'})); sys.exit(2)
-try: I = instruments.of(role, O.get('path'), R / 'strategy.json' if os.environ.get('SHPT_CHECKS') == '1' and (R / 'strategy.json').exists() else None) if r['program'] != 'command' else {}
-except instruments.Bad as e: end(2, 'refused', why=str(e))
+try: I = instruments.of(role, O.get('path'), R / 'strategy.json' if os.environ.get('SHPT_CHECKS') == '1' and (R / 'strategy.json').exists() else None, read_source=sources.bound) if r['program'] != 'command' else {}
+except (instruments.Bad, passports.BadPrompt) as e: end(2, 'refused', why=str(e))
 if set(I) & set(r.get('stages', {})): end(2, 'refused', why=f"an instrument has the name of a stage: {sorted(set(I) & set(r['stages']))}")
 if I: r['stages'] = {**I, **r.get('stages', {})}; r['tools'] = [*r['tools'], 'stage']  # an instrument is a stage: no receipt, no work
 bad = [t for t in r['tools'] if t not in T] + [t for t in r['must_call'] if t not in r['tools']]
-texts = [str(F.parent / r['instruction'])] if r['instruction'] else []; texts += [str(place.find('practices', f'{p}.md')) for p in r['practices']]
-bad += [t for t in texts if not os.path.isfile(t) or not open(t).read().strip()]
+texts = []
+if r['program'] != 'command':
+    try:
+        if not r['instruction']:
+            raise passports.BadPrompt(f'{role}: no registered prompt configured')
+        paths = [F.parent / r['instruction'], *(place.find('practices', f'{name}.md') for name in r['practices'])]
+        texts = [sources.read(path).strip() for path in paths]
+        for name in ('tongue.py', 'instruments.py'):
+            sources.bound(F / name)
+    except passports.BadPrompt as e:
+        end(2, 'refused', why=str(e))
 if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
 if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
 if not r.get('asks', True): task = task.replace(door.ASK, '')
@@ -45,14 +81,14 @@ if '@PAPERS@' in (r['here'] or ''):
     try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
     except SystemExit as e: end(2, 'refused', why=str(e))
 if '@SPEC@' in (r['here'] or ''): r['here'] = r['here'].replace('@SPEC@', f"/work/{papers.folder(proj, run.rsplit('-s', 1)[0])}")
-prompt = '\n\n'.join([open(t).read().strip() for t in texts] + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []) + [tongue.told(r.get('for_owner'))])
+prompt = '\n\n'.join(texts + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []) + [tongue.told(r.get('for_owner'))])
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
 shutil.copytree(F / 'guest', j / 'guest'); [shutil.copytree(i['folder'], j / 'instruments' / n) for n, i in I.items()]; shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
 if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
-json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
+json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
@@ -72,7 +108,9 @@ for d in sorted(R.glob(f'[0-9]*-{role}')):  # a run whose factory died: say what
         old = json.load(open(d / 'run.json'))['containers']['agent']; shutil.rmtree(pathlib.Path('/private/tmp') / old, ignore_errors=True)
         subprocess.run([MSB, 'rm', '-f', old], capture_output=True, env={**os.environ, **place.MSB_ENV})
 t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
-log('start', run=keep.name, program=r['program'], model=r['model'], granted=native)
+log('start', run=keep.name, program=r['program'], model=r['model'], granted=native,
+    **({'prompts': sources.refs} if sources.refs else {}),
+    **({'repair': repairs + 1} if role == 'coder' and completed else {}))
 menv = {**os.environ, **place.MSB_ENV}
 net = ['--no-net'] if (plan and not os.environ.get('SHPT_PROBE_NET')) or not host else ['--tls-intercept', '--net-default-egress', 'deny', '--net-rule', f'allow@{host}:tcp:443', '--secret', {'claude': 'CLAUDE_CODE_OAUTH_TOKEN', 'codex': 'CODEX_TOKEN'}[r['program']] + '@' + host]
 argv = [str(MSB), 'run', '-q', '--stream', '-n', name, '-u', '0', '-m', '2G', '--max-duration', f"{int(r['minutes']*60)}s", *net, '--copy-dir', f'{j}:/job', '--mount-dir', f'{out}:/out', *place.sandbox(), '--', 'python3', '/job/guest/entry.py']
@@ -118,15 +156,23 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     try: J = t['form'] or json.loads(text)
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
-    text = f"{J.get('report', '')}\nreceipt {J.get('receipt', '')}"; info['text'] = J.get('report', ''); info['owner'] = str(J.get('owner') or '')
+    if code_review and (error := review.validate(J)):
+        end(3, 'broke', why=error, **info)
+    report = J.get('report', '')
+    if code_review:
+        criteria = '\n'.join(f"{row['id']} {row['status']}: {row['evidence']}" for row in J['criteria'])
+        report = '\n\n'.join(filter(None, (criteria, review.describe(J['findings']))))
+    text = f"{report}\nreceipt {J.get('receipt', '')}"; info['text'] = report; info['owner'] = str(J.get('owner') or '')
 def theirs(f): return os.path.lexists(proj / f) and (not git('cat-file', '-e', f"{(R / 'base').read_text()}:{f}").returncode or set(git('log', '--format=%s', (R / 'base').read_text() + '..HEAD', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]})  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
 old = old if any(pathlib.Path(f).name in old for d in r.get('must_not_touch', []) for f in git('-c', 'core.quotepath=false', 'ls-files').stdout.split('\n') if f and place.hits(f, d) and theirs(f)) else ''  # it must name a test that was there
 for st, v in r.get('stages', {}).items():
-    mine = [l for l in L if l['stage'] == st]; named = [l for l in mine if l['receipt'] in text]; last = named[-1] if named else {}
+    mine = [l for l in L if l['stage'] == st]
+    named = [l for l in mine if (l['receipt'] == J['receipt'] if code_review and st == 'tests' else l['receipt'] in text)]
+    last = named[-1] if named else {}
     why = 'was never run' if not mine else 'was run, but its receipt is not in the report' if not named else ''
     if not why and last['tree'] != E_['base' if J else 'tree']: why = 'was run on other files than the ones handed over'
-    if not why and (J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not (old and st not in I): why = f"ended with {last['rc']}, but it must {v['must']}"
+    if not why and (code_review and st == 'tests' or J.get('verdict', 'accept') == 'accept') and v['must'] != 'any' and (last['rc'] == 0) != (v['must'] == 'pass') and not (old and st not in I): why = f"ended with {last['rc']}, but it must {v['must']}"
     if why: end(3 if J else 4, 'broke' if J else 'refused-result', why=f'stage {st} {why}', **info)
 if r.get('judges') or r.get('throwaway'): E_['files'] = []  # their copy is thrown away: whatever they did to it, nothing leaves it
 LOCKED = ['.sdd/'] + (['docs/shapito/', 'shapito-docs/'] if O.get('path') in ('task', 'story') else [])  # what the owner agreed to is changed by papers.py alone
@@ -144,6 +190,12 @@ if E_['files']:
     if a.returncode: end(4, 'refused-result', why=a.stderr[-200:], **info)
     git('commit', '-qm', role.split('-')[0])
 if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{role}.md')
-if J: judge(J['verdict'], J.get('report', ''))
-if not tongue.english((told or '') + '\n' + (J.get('report', '') if J else '')): log('tongue', why='wrote to the agents in another language')  # nothing is redone for it: that would cost more
+if code_review:
+    entry = review.record(R, J, head, keep.parent.name, completed + 1)
+    info['review_round'] = entry['round']
+    judge(J['verdict'], review.describe(review.blockers(J)))
+    review.journal(R, include_blockers=review.exhausted(R))
+elif J:
+    judge(J['verdict'], J.get('report', ''))
+if not tongue.english((told or '') + '\n' + (report if J else '')): log('tongue', why='wrote to the agents in another language')  # nothing is redone for it: that would cost more
 end(0, 'done', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), files=E_['files'], **info)

@@ -123,6 +123,10 @@ var workRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // Create registers a new document and writes its file. The path is relative
 // to the project root.
 func (p *Project) Create(kind, work, path string, from []string, actor string) (*Doc, error) {
+	return p.create(kind, work, path, from, actor, nil, false)
+}
+
+func (p *Project) create(kind, work, path string, from []string, actor string, body []byte, adopt bool) (*Doc, error) {
 	if !kinds[kind] {
 		return nil, fmt.Errorf("unknown kind %q", kind)
 	}
@@ -133,9 +137,9 @@ func (p *Project) Create(kind, work, path string, from []string, actor string) (
 	if !filepath.IsLocal(path) || path == ".sdd" || strings.HasPrefix(path, ".sdd/") || !strings.HasSuffix(path, ".md") {
 		return nil, errors.New("path must be a .md file inside the project and outside .sdd")
 	}
-	if _, err := os.Lstat(filepath.Join(p.root, path)); err == nil {
+	if _, err := os.Lstat(filepath.Join(p.root, path)); err == nil && !adopt {
 		return nil, fmt.Errorf("%s already exists", path)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if err != nil && (adopt || !errors.Is(err, os.ErrNotExist)) {
 		return nil, err
 	}
 	list, byID := p.docs()
@@ -154,17 +158,23 @@ func (p *Project) Create(kind, work, path string, from []string, actor string) (
 		id = makeID(kind, work, t, path)
 	}
 	pass := passport{Schema: 1, ID: id, Kind: kind, WorkID: work, Rev: 1, Created: t, Updated: t, From: slices.Clone(from)}
-	sum, err := p.store(nil)
+	sum, err := p.store(body)
 	if err != nil {
 		return nil, err
 	}
 	// The file goes first: if it cannot be written, the journal stays clean.
 	full := filepath.Join(p.root, path)
-	if err := writeFile(full, pass.render(nil)); err != nil {
+	if err := writeFile(full, pass.render(body)); err != nil {
 		return nil, err
 	}
 	if err := p.append(event{Time: t, Type: "created", Actor: actor, WorkID: work, ID: id, Rev: 1, Path: path, Content: sum, Pass: &pass}); err != nil {
-		os.Remove(full)
+		if adopt {
+			if restore := writeFile(full, body); restore != nil {
+				return nil, errors.Join(err, restore)
+			}
+		} else {
+			os.Remove(full)
+		}
 		return nil, err
 	}
 	return p.Doc(id)

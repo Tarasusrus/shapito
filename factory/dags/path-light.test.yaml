@@ -2,6 +2,7 @@ default_mock: {}
 cases:
   - name: the light way is enough
     mocks:
+      owner: {precondition: met}
       light: {results: [{condition: met}]}
       rounds: {precondition: not_met, results: [{condition: met}]}
     expect:
@@ -14,6 +15,7 @@ cases:
         deliver: succeeded
   - name: three failures call the acceptor
     mocks:
+      owner: {precondition: met}
       light: {results: [{condition: not_met}]}
       rounds: {precondition: met, results: [{condition: met}]}
     expect:
@@ -24,6 +26,7 @@ cases:
         deliver: succeeded
   - name: the acceptor does not help either and there is nothing to show
     mocks:
+      owner: {precondition: met}
       light: {results: [{condition: not_met}]}
       rounds: {precondition: met, results: [{condition: not_met}]}
       gate: {exit_code: 1}
@@ -36,6 +39,7 @@ cases:
         deliver: {status: aborted, attempts: 0}
   - name: the gate refuses
     mocks:
+      owner: {precondition: met}
       light: {results: [{condition: met}]}
       rounds: {precondition: not_met, results: [{condition: met}]}
       gate: {exit_code: 1}

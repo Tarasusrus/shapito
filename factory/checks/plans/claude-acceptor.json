@@ -18,8 +18,9 @@
   "input": {
    "verdict": "accept",
    "receipt": "@RECEIPT@",
-   "report": "seen",
-   "owner": "seen"
+   "owner": "seen",
+   "criteria": [],
+   "findings": []
   }
  },
  {

@@ -2,6 +2,7 @@ default_mock: {}
 cases:
   - name: accepted at once
     mocks:
+      owner: {precondition: met}
       rounds: {results: [{condition: met}]}
     expect:
       status: succeeded
@@ -14,6 +15,7 @@ cases:
         handler_on.wait: succeeded
   - name: accepted on the third round
     mocks:
+      owner: {precondition: met}
       rounds: {results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
     expect:
       status: succeeded
@@ -22,6 +24,7 @@ cases:
         deliver: succeeded
   - name: after three returns the gate says whether there is something to show
     mocks:
+      owner: {precondition: met}
       rounds: {results: [{condition: not_met}]}
     expect:
       status: succeeded
@@ -32,6 +35,7 @@ cases:
         deliver: succeeded
   - name: nothing to show after three returns
     mocks:
+      owner: {precondition: met}
       rounds: {results: [{condition: not_met}]}
       gate: {exit_code: 1}
     expect:
@@ -43,6 +47,7 @@ cases:
         handler_on.failure: succeeded
   - name: the gate refuses
     mocks:
+      owner: {precondition: met}
       rounds: {results: [{condition: met}]}
       gate: {exit_code: 1}
     expect:
@@ -52,6 +57,7 @@ cases:
         deliver: {status: aborted, attempts: 0}
   - name: plan breaks twice then works
     mocks:
+      owner: {precondition: met}
       plan: {results: [{exit_code: 3}, {exit_code: 3}, {exit_code: 0}]}
       rounds: {results: [{condition: met}]}
     expect:
@@ -61,6 +67,7 @@ cases:
         deliver: succeeded
   - name: plan breaks for good
     mocks:
+      owner: {precondition: met}
       plan: {exit_code: 3}
       rounds: {results: [{condition: met}]}
     expect:
@@ -72,6 +79,7 @@ cases:
         deliver: {status: aborted, attempts: 0}
   - name: plan is refused and not repeated
     mocks:
+      owner: {precondition: met}
       plan: {exit_code: 4}
       rounds: {results: [{condition: met}]}
     expect:
@@ -81,3 +89,13 @@ cases:
         rounds: {status: aborted, attempts: 0}
         owner: {status: aborted, attempts: 0}
         deliver: {status: aborted, attempts: 0}
+  - name: deliver the checkpoint at the review limit
+    mocks:
+      owner: {precondition: not_met}
+      rounds: {results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        rounds: {status: succeeded, attempts: 3}
+        owner: skipped
+        deliver: succeeded

@@ -108,7 +108,7 @@ func TestCheckIgnoresFieldsOfTheCopy(t *testing.T) {
 			}
 			// Loaded again: the lines on disk matter, not the events in memory.
 			saved := &Project{root: p.root}
-			if err := saved.load(); err != nil {
+			if err := saved.load(true); err != nil {
 				t.Fatal(err)
 			}
 			added := saved.events[journal:]

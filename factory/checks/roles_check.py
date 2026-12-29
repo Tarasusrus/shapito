@@ -1,6 +1,6 @@
 """Do whole instructions reach the model? Is what a role may not do refused? Every line must say ok. Usage: roles_check.py PREFIX"""
 import base64, json, os, subprocess, sys, pathlib, concurrent.futures as cf, glob
-C = pathlib.Path(__file__).resolve().parent; F = C.parent; sys.path.insert(0, str(F)); import place; os.environ['SHPT_CHECKS'] = '1'; P = sys.argv[1]; bad = 0
+C = pathlib.Path(__file__).resolve().parent; F = C.parent; sys.path.insert(0, str(F)); import place, prompt; os.environ['SHPT_CHECKS'] = '1'; P = sys.argv[1]; bad = 0
 def step(*a, **k):
     """A sandbox that did not start is tried again, as the processes do."""
     for _ in range(3):
@@ -14,7 +14,7 @@ def heard(run, role): return json.dumps(json.load(open(sorted(glob.glob(f'{place
 def said(ok, what, more=''):
     global bad; bad += not ok; print('ok  ' if ok else 'FAIL', what, '' if ok else more)
 def whole(run, role):
-    text = open(F.parent / json.load(open(place.find('roles', f'{role}.json')))['instruction']).read().strip(); h = heard(run, role)
+    text = prompt.Sources().read(F.parent / json.load(open(place.find('roles', f'{role}.json')))['instruction']).strip(); h = heard(run, role)
     return json.dumps(text, ensure_ascii=False)[1:-1] in h or json.dumps(json.dumps(text, ensure_ascii=False)[1:-1], ensure_ascii=False)[1:-1] in h
 import tempfile; plans = pathlib.Path(tempfile.mkdtemp())
 def own(text): f = plans / f'{len(text)}.json'; f.write_text(json.dumps([{'tool': 'Bash', 'input': {'command': f'echo "{text}" > test_mine.py; stage tests', 'description': 'x'}}, {'say': 'done receipt tests: @RECEIPT@'}])); return str(f)

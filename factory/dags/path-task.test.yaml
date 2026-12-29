@@ -19,7 +19,16 @@ cases:
       steps:
         tester: skipped
         deliver: succeeded
-  - name: three returns and no more
+  - name: third return saves the checked result
+    mocks:
+      tester: {precondition: met}
+      rounds: {results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        rounds: {status: succeeded, attempts: 3}
+        deliver: succeeded
+  - name: no checkpoint without a checked result
     mocks:
       tester: {precondition: met}
       rounds: {results: [{condition: not_met}]}

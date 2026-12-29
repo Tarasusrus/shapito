@@ -90,7 +90,7 @@ func Open(start string) (*Project, error) {
 	if err := syscall.Flock(int(p.lock.Fd()), syscall.LOCK_EX); err != nil {
 		return nil, err
 	}
-	if err := p.load(); err != nil {
+	if err := p.load(true); err != nil {
 		p.Close()
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (p *Project) Root() string { return p.root }
 
 // load reads the journal. A last line cut off mid-write is dropped; damage
 // anywhere else is an error, because history must not change.
-func (p *Project) load() error {
+func (p *Project) load(repairTail bool) error {
 	raw, err := os.ReadFile(p.journal())
 	if err != nil {
 		return err
@@ -116,6 +116,9 @@ func (p *Project) load() error {
 		var e event
 		bad := json.Unmarshal(line, &e) != nil || e.Sum != e.digest()
 		if !complete {
+			if !repairTail {
+				return fmt.Errorf("journal line %d is incomplete", n)
+			}
 			if bad {
 				return os.Truncate(p.journal(), int64(good))
 			}

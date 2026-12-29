@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-var kinds = map[string]bool{"context": true, "research": true, "goal": true, "spec": true, "design": true, "plan": true, "report": true}
+var kinds = map[string]bool{"context": true, "research": true, "goal": true, "spec": true, "design": true, "plan": true, "report": true, "prompt": true}
 
 type passport struct {
 	Schema  int      `json:"schema_version"`

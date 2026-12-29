@@ -1,6 +1,8 @@
 # Runs as root inside the sandbox: starts the agent as an ordinary user, then collects the result.
 import json, os, subprocess, sys, time, shutil
-job = json.load(open('/job/job.json')); schema = '/job/guest/verdict.schema.json'; os.makedirs('/out', exist_ok=True)
+job = json.load(open('/job/job.json')); schema = '/job/guest/' + ('review.schema.json' if job.get('code_review') else 'verdict.schema.json'); os.makedirs('/out', exist_ok=True)
+if job['program'] != 'command' and not job.get('prompt_passports'):
+    sys.exit('no verified prompt passports in the assignment')
 A = dict(user=1500, group=1500, extra_groups=[], cwd='/work')
 env = {'HOME': '/home/agent', 'PATH': os.environ['PATH'], 'USER': 'agent', 'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', **{k: v for k, v in os.environ.items() if k in ('SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'CODEX_CA_CERTIFICATE')}}
 shutil.copytree('/job/src', '/work', dirs_exist_ok=True, symlinks=True)

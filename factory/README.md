@@ -59,3 +59,17 @@ so a project that must download its packages is not supported yet.
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
 | `setup.sh`, `image/setup.sh`, `login.sh` | The programs of others and the sandbox; the logins |
 | `checks/run.sh` | Tries to break all of the above, without calling a real model. `quick` skips the sandboxes |
+
+### Prompt passports
+
+The package journal in `.sdd` registers the version of each reusable model
+instruction. The factory reads the registered text before giving a model its
+credentials. It passes the checked body and records the passport reference
+with the run. The owner’s message and the approved order are runtime inputs.
+
+From the package root, `shapito prompt-history -path method/acceptor.md`
+lists the saved revisions and the corresponding text files. Use
+`shapito prompt-adopt -path FILE.md` to register an existing instruction and
+`shapito revise ID -base REV` after editing a registered one. When changing
+inline instructions in a role or an instrument, update that source’s checksum
+in `factory/prompt-sources.md` and record a new revision of that document.

@@ -1,0 +1,134 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "verdict",
+  "receipt",
+  "criteria",
+  "findings",
+  "owner"
+ ],
+ "properties": {
+  "verdict": {
+   "type": "string",
+   "enum": [
+    "accept",
+    "reject",
+    "undecided"
+   ]
+  },
+  "receipt": {
+   "type": "string"
+  },
+  "criteria": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "status",
+     "evidence"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "met",
+       "failed",
+       "unchecked"
+      ]
+     },
+     "evidence": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "criterion_id",
+     "kind",
+     "severity",
+     "title",
+     "impact",
+     "reproduction"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "criterion_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "defect",
+       "suggestion"
+      ]
+     },
+     "severity": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "critical",
+       "major",
+       "minor",
+       null
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "impact": {
+      "type": "string"
+     },
+     "reproduction": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "steps",
+         "expected",
+         "actual"
+        ],
+        "properties": {
+         "steps": {
+          "type": "string"
+         },
+         "expected": {
+          "type": "string"
+         },
+         "actual": {
+          "type": "string"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "owner": {
+   "type": "string"
+  }
+ }
+}

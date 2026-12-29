@@ -26,8 +26,10 @@ A
  new m; run m coder-good light '' "'red':'the script is the work','check':'./new.sh; test -f calc.py'"; is "a check that the work will create does not stop it" "$(grep -c '"coder", "event": "start"' runs/${p}m/journal.jsonl)" 1
  git -C $t/m config user.useConfigOnly true; git -C $t/m config --unset user.email; is "git does not know the owner: said before the work" "$(cd $t/m; HOME=$t python3 "$F/ask.py" < /dev/null 2>&1 | cut -c1-12)" "Git не знает"
  is "no agent was started" "$(grep -c '"coder", "event": "start"' runs/${p}d-1/journal.jsonl)" 0; is "nothing appeared then" "$(shot d)" "$was"; }
-against(){ new f; was=$(shot f); run f coder-good normal acceptor-reject; python3 "$F/ask.py" ${p}f < /dev/null > $t/f.out 2>&1; is "not accepted by the judge: shown with the reason" "$(grep -c 'НЕ принял' $t/f.out) $(shot f)" "1 $was"
- printf 'да\n' | python3 "$F/ask.py" ${p}f >> $t/f.out 2>&1; is "the owner takes it against the judge, and it is written down" "$? $(grep -c took-against runs/${p}f/journal.jsonl) $(git -C $t/f branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1 1"; }
+against(){ new f; was=$(shot f); run f coder-good normal acceptor-reject
+ python3 "$F/ask.py" ${p}f < /dev/null > $t/f.out 2>&1; is "the checkpoint and review journal are shown" "$? $(grep -c 'Предел приёмок' $t/f.out) $(grep -c 'remarks.jsonl' $t/f.out)" "0 1 1"
+ is "three reviews retain the rejection and create a local branch" "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}f/journal.jsonl) $("$F/verdict.sh" ${p}f) $(git -C $t/f branch --list 'shapito/*' | wc -l | tr -d ' ')" "3 reject 1"
+ git -C $t/f update-ref -d refs/heads/shapito/${p}f; is "the owner's worktree, index and branch stay intact" "$(shot f)" "$was"; }
 killed(){ new g; mkdir -p runs/${p}g; run g "slow-coder coder-good" & for i in $(seq 60); do grep -qs '"coder", "event": "start"' runs/${p}g/journal.jsonl && break; sleep .5; done; sleep 2; pkill -9 -f "run-id=${p}g"; wait 2> /dev/null; pkill -9 -f "shpt-${p}g-"; was=$(shot g)
  python3 "$F/ask.py" ${p}g < /dev/null > $t/g.out 2>&1; is "killed in the middle: said so" "$? $(grep -c остановилась $t/g.out) $(shot g)" "1 1 $was"
  printf 'да\nда\n' | python3 "$F/ask.py" ${p}g >> $t/g.out 2>&1; is "and goes on to the end" "$? $(git -C $t/g branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"; }

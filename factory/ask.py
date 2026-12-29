@@ -2,7 +2,7 @@
 """The only door for a person, run in the folder of their project: the talk, the yes, the work, a question on the way back, taking it or sending it back.
 shapito do          a new work
 shapito do NAME     go on with a work that was left"""
-import json, os, pathlib, re, subprocess, sys, time, papers, place, plan
+import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review
 F, H = place.F, place.H; PYT = sys.executable
 os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
 def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
@@ -17,6 +17,19 @@ def ask(q, left=None):
 def yes(a): return a.lower().rstrip('.!').strip() == 'да'
 def events(run): return [json.loads(l) for l in open(place.RUNS / run / 'journal.jsonl')]
 def dagu(*a): return subprocess.run(['dagu', *a], capture_output=True, text=True)
+def remarks(run):
+    R = place.RUNS / run
+    paths = [R / 'remarks.jsonl']
+    paths.extend(sorted(place.RUNS.glob(run + '-t*/remarks.jsonl')))
+    if (R / 'review-limit').exists():
+        if (R / 'delivered').exists():
+            print('Предел приёмок исчерпан. Проверенная версия сохранена в локальной ветке с открытыми замечаниями.')
+        else:
+            print('Предел приёмок исчерпан. Сохранение проверенной версии ещё не завершено.')
+    for path in paths:
+        count = sum(1 for _ in review.rows(path))
+        if count:
+            print(f'Замечания для разбора ({count}) — {path}')
 def told(run):
     """Short: what was done, how it was checked, what is open, how long it took."""
     e = events(run); R = place.RUNS / run
@@ -104,11 +117,15 @@ while True:
     seen = run; s = place.state(run, dag)
     if (R / 'delivered').exists() and (spec or story):
         n = plan.following(run); print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.' + (' Это требования, кода в ней нет.' if spec else ' Это была последняя часть.' if not n else ''), flush=True)
+        if story: remarks(run)
         if not n: sys.exit()
         if (place.RUNS / n / 'order.json').exists(): run = n; continue
         if not yes(ask('Разделить их на части и подготовить первую? Ответь «да» или закрой окно.' if spec else 'Подготовить следующую часть? Ответь «да» или закрой окно.', f'Продолжить потом: shapito do {run}')): sys.exit()
         begin(n); continue
-    if (R / 'delivered').exists(): print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.'); sys.exit()
+    if (R / 'delivered').exists():
+        print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.')
+        remarks(run)
+        sys.exit()
     if s != 'waiting' and story and (R / 'question.md').exists():
         q = (R / 'question.md').read_text().strip(); a = ask(f'\nАгентам нужен твой ответ:\n{q}')
         if not a: continue
@@ -118,8 +135,16 @@ while True:
         if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
+        remarks(run)
+        if (R / 'owner-review-hold').exists():
+            sys.exit('Твой отказ сохранён. Дальнейшие правки можно начать отдельной задачей.')
+        capped = not spec and review.exhausted(R)
+        ledger = review.history(R) if capped else []
+        if capped and not ledger and not (R / 'verdict').exists():
+            sys.exit('Предел приёмок исчерпан. Проверяющий не вернул решения для сохранения версии.')
         if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
-        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or ('light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds'), '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)  # three rounds gave nothing: three more
+        print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or ('light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds'), '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)
+        if capped: again = ['--step', 'gate', '--downstream']
         if story and s == 'unknown' and not (R / 'begun').exists() and not any(x['event'] == 'start' for x in events(run)): plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
         if s == 'unknown': sys.exit(f'Запись о ходе этой работы потеряна, продолжить её нельзя. Сделанное цело: {R / "project"}')
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue

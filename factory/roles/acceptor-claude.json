@@ -13,7 +13,7 @@
  "judges": true,
  "instruction": "method/acceptor.md",
  "practices": [],
- "here": "The whole change since the owner's last commit is /job/change.diff: old tests and old code that are not in it are untouched. The project with the change is /work. It is a throwaway copy: break it freely, nothing you change leaves it.\nBefore you change anything, run the command `stage tests` in /work: it runs all tests of the project and gives a receipt. The factory checks that you ran it on the work as it was handed over.\nYour final message has four fields: `verdict` is the decision, `receipt` is that number, `report` is everything else you have to say. `owner` is for the owner: what you found and what it means for them, two or three plain sentences.",
+ "here": "The whole change since the owner's last commit is /job/change.diff: old tests and old code that are not in it are untouched. The project with the change is /work. It is a throwaway copy: break it freely, nothing you change leaves it.\nBefore you change anything, run the command `stage tests` in /work: it runs all tests of the project and gives a receipt. The factory checks that you ran it on the work as it was handed over.\nReturn the structured code review with the tests receipt. Write the owner summary in their language.",
  "stages": {
   "tests": {
    "run": "@check",
