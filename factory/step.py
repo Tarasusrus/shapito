@@ -72,6 +72,25 @@ if r['program'] != 'command':
         end(2, 'refused', why=str(e))
 if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
 if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
+if role in ('check-first', 'check', 'check-alone'):
+    project_paths = ('--', '.', ':!.sdd/lock')
+    if git('status', '--porcelain', '--untracked-files=all', *project_paths, check=True).stdout:
+        end(2, 'refused', why='the factory checkout has uncommitted changes before passport reconciliation')
+    result = place.archive_passports(proj)
+    if result.returncode:
+        end(2, 'refused', why=result.stderr or result.stdout)
+    if result.stdout:
+        log('passports', text=result.stdout)
+    if git('status', '--porcelain', '--untracked-files=all', *project_paths, check=True).stdout:
+        git('add', '-A', *project_paths, check=True)
+        git('commit', '-qm', 'Reconcile document passports', *project_paths, check=True)
+    if role != 'check-first':
+        for scope in place.passport_scopes(run, O.get('path')):
+            result = place.archive_passports(proj, '-verify', '-work', scope)
+            if result.returncode:
+                why = (result.stdout or result.stderr).strip()
+                judge('reject', why)
+                end(5, 'check-failed', why=why)
 if not r.get('asks', True): task = task.replace(door.ASK, '')
 if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sent it back and said this. It is a part of the task and stands above what was said before:\n' + (R / 'owner-said.md').read_text()
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()

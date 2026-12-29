@@ -18,7 +18,8 @@ class Papers:
     def __init__(s, run): s.run, s.R = run, place.RUNS / run; s.P = s.R / 'project'
     def git(s, *a): return subprocess.run(['git', '-C', s.P, '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, check=True).stdout.strip()
     def tool(s, *a, ok=True):
-        p = subprocess.run([place.H / 'bin/shapito', *a], cwd=s.P, capture_output=True, text=True)
+        p = subprocess.run([place.H / 'bin/shapito', *a], cwd=s.P, capture_output=True, text=True,
+                           env={**os.environ, 'SHAPITO_PAPERS': '1'})
         if ok and p.returncode: sys.exit(f'shapito {a[0]}: {p.stderr}{p.stdout}')
         return p
     def log(s, **k):
@@ -36,6 +37,7 @@ class Papers:
         if name not in s.docs(work): f.parent.mkdir(parents=True, exist_ok=True); s.tool('new', '-kind', kind, '-work', work, '-path', str(f.relative_to(s.P)), *(['-from', ','.join(of)] if of else []), '-as', 'author')
         head = f.read_text()[:-len(body(f)) or None]; new = re.sub(r'(?m)^derived_from:.*$', f"derived_from: [{', '.join(of)}]", head, count=1) + text
         if new != f.read_text(): f.write_text(new); s.tool('revise', s.docs(work)[name][1], '-base', s.docs(work)[name][2], '-as', 'author')
+        s.tool('archivist', '-pending', '-work', work)
         p = s.tool('check', s.docs(work)[name][1], ok=False)
         return [f"{name}.md: {l.split(': ', 1)[-1]}" for l in p.stdout.splitlines() if ': ' in l] or [p.stderr] if p.returncode else []
     def stage(s): s.git('add', '-A'); s.git('add', '-f', *[x for x in ('.sdd', DRAFT, *(folder(s.P, w) for w in {s.run, s.run.rsplit('-s', 1)[0]})) if (s.P / x).exists()]); s.git('rm', '-q', '--cached', '--ignore-unmatch', '.sdd/lock')  # the project may ignore them
@@ -63,6 +65,11 @@ class Papers:
     def close(s, stage, wrong, settled):
         """settled: nobody judges it after us."""
         D = s.P / DRAFT
+        if not wrong:
+            s.tool('archivist', '-work', s.run)
+            result = s.tool('archivist', '-verify', '-work', s.run, ok=False)
+            if result.returncode:
+                wrong = (result.stdout or result.stderr).splitlines()
         if not wrong: shutil.rmtree(D, ignore_errors=True)  # a refused draft stays: the author corrects it, not invents it again
         h = s.commit(stage); why = '\n'.join(wrong)
         if wrong or settled: (s.R / 'verdict').write_text(json.dumps({'verdict': 'reject' if wrong else 'accept', 'version': h})); (s.R / 'notes').write_text('The form of the documents is wrong:\n' + why if wrong else '')

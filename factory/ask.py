@@ -6,6 +6,13 @@ import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review
 F, H = place.F, place.H; PYT = sys.executable
 os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
 def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
+def inspect_passports(project):
+    result = place.archive_passports(pathlib.Path(project))
+    if result.returncode:
+        sys.exit(result.stderr or result.stdout)
+    if result.stdout:
+        print(result.stdout, end='', flush=True)
+
 def ask(q, left=None):
     """left: what to say if nobody answers, when that is no loss."""
     print(q, flush=True)
@@ -93,6 +100,7 @@ if len(sys.argv) > 1:
     run = sys.argv[1]; name = run.rsplit('-', 1)[0]
     if '/' in run or not (place.RUNS / run / 'project-path').exists(): sys.exit('Такой работы нет.')
     project = os.environ['TALK_PROJECT'] = (place.RUNS / run / 'project-path').read_text(); named()
+    inspect_passports(project)
     while (place.RUNS / run / 'question.md').exists() and '-s' not in run:  # the last work of this talk is the one to go on with
         n = int(run.rsplit('-', 1)[1]) + 1; question()
         if (place.RUNS / f'{name}-{n}').exists(): run = f'{name}-{n}'
@@ -104,6 +112,7 @@ else:
     if git('rev-parse', '-q', '--verify', 'HEAD').returncode: sys.exit('В проекте ещё нет ни одного коммита. Сделай первый и запусти снова.')
     if not place.logged_in('claude'): sys.exit('Нет входа в Claude для Shapito: некому работать. Сделай его: shapito login')
     if not place.logged_in('codex'): sys.exit('Нет входа в Codex для Shapito: некому проверять чужую работу. Сделай его: shapito login')
+    inspect_passports(project)
     if git('status', '--porcelain').stdout: print('В проекте есть несохранённые в git изменения. Я их не трону, но в работу они не войдут.')
     name = time.strftime('%m%d-%H%M%S'); place.ORDERS.mkdir(parents=True, exist_ok=True)
     talk(order(name, 1)); start(name, 1)

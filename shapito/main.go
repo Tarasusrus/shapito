@@ -19,6 +19,7 @@ import (
 
 const usage = `shapito init
 shapito new     -kind KIND -work WORK -path FILE.md [-from ID@REV,...] [-as NAME]
+shapito adopt   -kind KIND -work WORK -path FILE [-from ID@REV,...] [-as NAME]
 shapito revise  ID -base REV [-change ID] [-as NAME]
 shapito check   [ID]
 shapito approve ID -rev REV -as NAME
@@ -26,6 +27,8 @@ shapito reject  ID -rev REV -reason TEXT -as NAME
 shapito status
 shapito prompt-adopt   -path FILE.md [-as NAME]
 shapito prompt-history -path FILE.md
+shapito passport-audit [-all-worktrees] [-out REPORT.json]
+shapito archivist [-work WORK] [-pending | -verify]
 shapito ready   WORK
 shapito do      [NAME]     say what is needed in the folder of a git project, or go on with a work
 shapito login              logins of its own for the agents
@@ -33,7 +36,7 @@ shapito login              logins of its own for the agents
 kinds: context research goal spec design plan report prompt`
 
 func main() {
-	if err := run(os.Args[1:], "."); err != nil {
+	if err := runWithRevisionHook(os.Args[1:], ".", wakeArchivist); err != nil {
 		fmt.Fprintln(os.Stderr, "shapito:", err)
 		os.Exit(1)
 	}
@@ -61,6 +64,10 @@ func factory(script string, args []string) error {
 }
 
 func run(args []string, dir string) error {
+	return runWithRevisionHook(args, dir, nil)
+}
+
+func runWithRevisionHook(args []string, dir string, onRevision func(string, string)) error {
 	if len(args) == 0 {
 		return errors.New("command expected\n" + usage)
 	}
@@ -89,6 +96,10 @@ func run(args []string, dir string) error {
 	change := fs.String("change", "", "")
 	reason := fs.String("reason", "", "")
 	as := fs.String("as", "", "")
+	allWorktrees := fs.Bool("all-worktrees", false, "")
+	out := fs.String("out", "", "")
+	pending := fs.Bool("pending", false, "")
+	verify := fs.Bool("verify", false, "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -97,6 +108,22 @@ func run(args []string, dir string) error {
 	}
 	if cmd == "init" {
 		return docs.Init(dir)
+	}
+	if cmd == "passport-audit" {
+		report, err := docs.Audit(dir, *allWorktrees)
+		if err != nil {
+			return err
+		}
+		if *out == "" {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(report)
+		}
+		raw, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			return err
+		}
+		return docs.WriteAudit(*out, append(raw, '\n'))
 	}
 	if cmd == "prompt-read" {
 		prompt, err := docs.ReadPrompt(dir, *path)
@@ -111,6 +138,9 @@ func run(args []string, dir string) error {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(history)
+	}
+	if cmd == "archivist" {
+		return runArchivist(dir, docs.ArchivistOptions{Work: *work, Pending: *pending, Verify: *verify})
 	}
 	actor := *as
 	if actor == "" {
@@ -146,7 +176,7 @@ func run(args []string, dir string) error {
 			return err
 		}
 		fmt.Printf("%s@%d %s\n", d.ID, d.Rev, d.Path)
-	case "new":
+	case "new", "adopt":
 		full, err := filepath.Abs(filepath.Join(dir, *path))
 		if err != nil {
 			return err
@@ -155,17 +185,27 @@ func run(args []string, dir string) error {
 		if err != nil {
 			return err
 		}
-		d, err := p.Create(*kind, *work, rel, docs.SplitRefs(*from), actor)
+		create := p.Create
+		if cmd == "adopt" {
+			create = p.Adopt
+		}
+		d, err := create(*kind, *work, rel, docs.SplitRefs(*from), actor)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("%s@1 %s\n", d.ID, d.Path)
+		if cmd == "adopt" && onRevision != nil {
+			onRevision(p.Root(), d.WorkID)
+		}
 	case "revise":
 		d, err := p.Revise(arg, *base, *change, actor)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("%s@%d %s\n", d.ID, d.Rev, d.Path)
+		if onRevision != nil {
+			onRevision(p.Root(), d.WorkID)
+		}
 	case "check":
 		return checkAll(p, arg)
 	case "approve":
@@ -180,6 +220,13 @@ func run(args []string, dir string) error {
 			fmt.Printf("%-9s  %s@%d  %s  %s\n", p.State(d), d.ID, d.Rev, d.WorkID, d.Path)
 		}
 	case "ready":
+		findings, err := p.Reconcile(docs.ArchivistOptions{Work: arg, Verify: true})
+		if err != nil {
+			return err
+		}
+		if len(findings) != 0 {
+			return fmt.Errorf("not ready: %s: %s", findings[0].Path, findings[0].Note)
+		}
 		if problems := p.Ready(arg); len(problems) > 0 {
 			return errors.New("not ready:\n  " + strings.Join(problems, "\n  "))
 		}
@@ -188,6 +235,68 @@ func run(args []string, dir string) error {
 		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
 	}
 	return nil
+}
+
+func runArchivist(dir string, options docs.ArchivistOptions) error {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{".sdd", ".sdd/journal.jsonl", ".sdd/lock"} {
+		info, err := os.Lstat(filepath.Join(root, name))
+		if os.IsNotExist(err) {
+			if name == ".sdd/lock" {
+				continue
+			}
+			if name == ".sdd/journal.jsonl" {
+				return fmt.Errorf("cannot open archivist journal: %w", err)
+			}
+			return nil // an uninitialized project has no managed documents
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || name == ".sdd" && !info.IsDir() ||
+			name != ".sdd" && !info.Mode().IsRegular() {
+			return fmt.Errorf("cannot open archivist journal: %s is not a local journal entry", name)
+		}
+	}
+	open := docs.Open
+	if options.Verify {
+		open = docs.OpenForVerification
+	}
+	project, err := open(root)
+	if err != nil {
+		return err
+	}
+	defer project.Close()
+	findings, err := project.Reconcile(options)
+	if err != nil {
+		return err
+	}
+	for _, f := range findings {
+		fmt.Printf("%s: %s\n", f.Path, f.Note)
+	}
+	if options.Verify && len(findings) != 0 {
+		return fmt.Errorf("%d unresolved passport finding(s)", len(findings))
+	}
+	return nil
+}
+
+func wakeArchivist(dir, work string) {
+	if os.Getenv("SHAPITO_PAPERS") == "1" {
+		return // factory transitions drain these checks before committing
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(exe, "archivist", "-pending", "-work", work)
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if cmd.Start() == nil {
+		_ = cmd.Process.Release()
+	}
 }
 
 func checkAll(p *docs.Project, id string) error {

@@ -19,11 +19,13 @@ const ToolActor = "shapito"
 // Doc is computed from the journal and never stored.
 type Doc struct {
 	passport
-	Path     string
-	content  string
-	author   string // who released the current revision
-	checked  *event // last check of the current revision
-	decision *event // last decision on the current revision
+	Path        string
+	createdPath string
+	archived    bool
+	content     string
+	author      string // who released the current revision
+	checked     *event // last check of the current revision
+	decision    *event // last decision on the current revision
 }
 
 func (d *Doc) accepted() bool { return d.decision != nil && *d.decision.OK }
@@ -45,14 +47,18 @@ func (p *Project) docs() ([]*Doc, map[string]*Doc) {
 		}
 		switch e.Type {
 		case "created":
-			d = &Doc{passport: *e.Pass, Path: e.Path, content: e.Content, author: e.Actor}
+			d = &Doc{passport: *e.Pass, Path: e.Path, createdPath: e.Path, content: e.Content, author: e.Actor}
 			byID[e.ID] = d
 			list = append(list, d)
 		case "revised":
 			d.passport, d.content, d.author = *e.Pass, e.Content, e.Actor
 			d.checked, d.decision = nil, nil
+		case "moved":
+			d.Path = e.Path
+		case "archived":
+			d.archived = true
 		case "checked":
-			if e.Rev == d.Rev && e.Content == d.content {
+			if e.Check == "" && e.Rev == d.Rev && e.Content == d.content {
 				d.checked = e
 			}
 		case "decided":
@@ -82,6 +88,9 @@ func (p *Project) file(d *Doc) (passport, []byte, error) {
 	if err != nil {
 		return passport{}, nil, err
 	}
+	if !inlinePassport(d.Path) {
+		return d.passport, raw, nil
+	}
 	return parse(raw)
 }
 
@@ -92,6 +101,9 @@ func (p *Project) repair(d *Doc) (passport, []byte, error) {
 	raw, err := os.ReadFile(full)
 	if err != nil {
 		return passport{}, nil, err
+	}
+	if !inlinePassport(d.Path) {
+		return d.passport, raw, nil
 	}
 	got, body, err := parse(raw)
 	if err != nil {
@@ -134,8 +146,8 @@ func (p *Project) create(kind, work, path string, from []string, actor string, b
 		return nil, errors.New("work must be lowercase latin letters, digits and dashes")
 	}
 	path = filepath.ToSlash(filepath.Clean(path))
-	if !filepath.IsLocal(path) || path == ".sdd" || strings.HasPrefix(path, ".sdd/") || !strings.HasSuffix(path, ".md") {
-		return nil, errors.New("path must be a .md file inside the project and outside .sdd")
+	if !filepath.IsLocal(path) || path == ".sdd" || strings.HasPrefix(path, ".sdd/") || !adopt && !inlinePassport(path) {
+		return nil, errors.New("use a path inside the project and outside .sdd; new documents must use Markdown")
 	}
 	if _, err := os.Lstat(filepath.Join(p.root, path)); err == nil && !adopt {
 		return nil, fmt.Errorf("%s already exists", path)
@@ -164,15 +176,17 @@ func (p *Project) create(kind, work, path string, from []string, actor string, b
 	}
 	// The file goes first: if it cannot be written, the journal stays clean.
 	full := filepath.Join(p.root, path)
-	if err := writeFile(full, pass.render(body)); err != nil {
-		return nil, err
+	if inlinePassport(path) {
+		if err := writeFile(full, pass.render(body)); err != nil {
+			return nil, err
+		}
 	}
 	if err := p.append(event{Time: t, Type: "created", Actor: actor, WorkID: work, ID: id, Rev: 1, Path: path, Content: sum, Pass: &pass}); err != nil {
-		if adopt {
+		if adopt && inlinePassport(path) {
 			if restore := writeFile(full, body); restore != nil {
 				return nil, errors.Join(err, restore)
 			}
-		} else {
+		} else if !adopt {
 			os.Remove(full)
 		}
 		return nil, err
@@ -224,17 +238,25 @@ func (p *Project) Revise(id string, base int, change, actor string) (*Doc, error
 		}
 		notes = []string{"change " + change}
 	}
+	return p.reviseBody(d, body, got.From, actor, notes)
+}
+
+func (p *Project) reviseBody(d *Doc, body []byte, from []string, actor string, notes []string) (*Doc, error) {
 	sum, err := p.store(body)
 	if err != nil {
 		return nil, err
 	}
 	pass := d.passport
-	pass.Rev, pass.Updated, pass.From = d.Rev+1, now(), got.From
+	id := d.ID
+	pass.Rev, pass.Updated, pass.From = d.Rev+1, now(), from
 	if err := p.append(event{Time: pass.Updated, Type: "revised", Actor: actor, WorkID: d.WorkID, ID: id, Rev: pass.Rev, Content: sum, Pass: &pass, Notes: notes}); err != nil {
 		return nil, err
 	}
 	if d, err = p.Doc(id); err != nil {
 		return nil, err
+	}
+	if !inlinePassport(d.Path) {
+		return d, nil
 	}
 	return d, writeFile(filepath.Join(p.root, d.Path), pass.render(body))
 }
@@ -296,6 +318,8 @@ func (p *Project) stale(d *Doc) []string {
 		switch {
 		case err != nil:
 			out = append(out, err.Error())
+		case in.archived:
+			out = append(out, fmt.Sprintf("input %s is archived", r))
 		case in.Rev != rev && !p.appliedChange(id, rev+1, d.ID):
 			out = append(out, fmt.Sprintf("input %s is outdated, current revision is %d", r, in.Rev))
 		}

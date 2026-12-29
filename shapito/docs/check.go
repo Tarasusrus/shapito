@@ -42,8 +42,11 @@ func (p *Project) Check(d *Doc) ([]string, error) {
 	if err != nil {
 		return []string{err.Error()}, nil
 	}
-	notes := append(p.stale(d), checkText(d.Kind, string(text))...)
-	if makeID(d.Kind, d.WorkID, d.Created, d.Path) != d.ID {
+	notes := p.stale(d)
+	if inlinePassport(d.Path) {
+		notes = append(notes, checkText(d.Kind, string(text))...)
+	}
+	if makeID(d.Kind, d.WorkID, d.Created, d.createdPath) != d.ID {
 		notes = append(notes, "the id does not match the creation record")
 	}
 	if d.Kind == "spec" && d.WorkID != "project" && !p.fromAcceptedGoal(d) {
@@ -163,7 +166,7 @@ func (p *Project) Ready(work string) []string {
 	list, _ := p.docs()
 	found := map[string]bool{}
 	for _, d := range list {
-		if d.WorkID != work {
+		if d.WorkID != work || d.archived {
 			continue
 		}
 		if s := p.State(d); s != "accepted" {

@@ -73,3 +73,16 @@ lists the saved revisions and the corresponding text files. Use
 `shapito revise ID -base REV` after editing a registered one. When changing
 inline instructions in a role or an instrument, update that source’s checksum
 in `factory/prompt-sources.md` and record a new revision of that document.
+
+### Archivist
+
+`shapito archivist` reconciles the current project with its document journal.
+Startup runs a reconciliation. A new revision wakes the worker to check pending
+revisions. Before handing work onward, the factory checks the current work
+and its inputs with `archivist -verify -work WORK`. Retried checks of an unchanged
+revision reuse the recorded result. Passport checks are recorded separately
+from checks of document content.
+
+Use `shapito adopt -kind KIND -work WORK -path FILE` to register a work artifact
+that already exists. Non-Markdown artifacts keep their passport in the journal.
+`shapito passport-audit` is a read-only inventory for inspecting a worktree.

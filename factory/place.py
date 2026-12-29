@@ -4,6 +4,27 @@ F = pathlib.Path(__file__).resolve().parent
 H = pathlib.Path(os.environ.get('SHAPITO_HOME') or '~/.shapito/factory').expanduser().resolve()
 RUNS, ORDERS, MSB, RECORDER = H / 'runs', H / 'orders', H / 'bin/msb', H / 'bin/recorder'
 MSB_ENV = {'MSB_HOME': str(H / 'msb')}
+def archive_passports(project, *args):
+    """Run the document worker for one project copy, before handing it onward."""
+    if not os.path.lexists(project / '.sdd'):
+        tracked = subprocess.run(['git', 'ls-files', '--', '.sdd/journal.jsonl'], cwd=project,
+                                 capture_output=True, text=True)
+        if tracked.returncode:
+            return tracked
+        if tracked.stdout:
+            return subprocess.CompletedProcess([], 1, '', 'The tracked passport journal is missing.\n')
+        return subprocess.CompletedProcess([], 0, '', '')
+    return subprocess.run([H / 'bin/shapito', 'archivist', *args], cwd=project,
+                          capture_output=True, text=True)
+
+def passport_scopes(run, path):
+    scopes = [run]
+    if path in ('story', 'task') and '-s' in run:
+        scopes.append(run.rsplit('-s', 1)[0])
+    if path == 'task':
+        scopes.append(re.sub(r'-t\d+-\d+$', '', run))
+    return tuple(dict.fromkeys(scopes))
+
 def sandbox():
     """What every sandbox starts from: made once by setup.sh."""
     return ['--from-snapshot', (H / 'sandbox').read_text().strip(), '-e', 'PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin']

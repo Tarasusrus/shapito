@@ -26,6 +26,7 @@ type event struct {
 	Pass    *passport `json:"passport,omitempty"`
 	OK      *bool     `json:"ok,omitempty"`
 	Notes   []string  `json:"notes,omitempty"`
+	Check   string    `json:"check,omitempty"`
 	Sum     string    `json:"sum"`
 }
 
@@ -68,6 +69,15 @@ func Init(dir string) error {
 
 // Open finds the project in start or above it and locks it until Close.
 func Open(start string) (*Project, error) {
+	return openJournal(start, true)
+}
+
+// OpenForVerification locks the project and rejects an incomplete journal.
+func OpenForVerification(start string) (*Project, error) {
+	return openJournal(start, false)
+}
+
+func openJournal(start string, repairTail bool) (*Project, error) {
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return nil, err
@@ -90,7 +100,7 @@ func Open(start string) (*Project, error) {
 	if err := syscall.Flock(int(p.lock.Fd()), syscall.LOCK_EX); err != nil {
 		return nil, err
 	}
-	if err := p.load(true); err != nil {
+	if err := p.load(repairTail); err != nil {
 		p.Close()
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate and deliver the checked version to a local branch.
 At the review limit, a rejected checked version is saved with its open findings."""
-import json, subprocess, sys, time, place, review
+import json, pathlib, subprocess, sys, tempfile, time, place, review
 R = place.RUNS / sys.argv[1]; mode = sys.argv[2]
 v = json.loads((R / 'verdict').read_text()) if (R / 'verdict').exists() else None
 h = subprocess.run(['git', '-C', R / 'project', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
@@ -34,7 +34,25 @@ if v is None:
     sys.exit('nobody has judged this version')
 if not limited and (v['version'] != h or v['verdict'] != 'accept' and (path == 'task' or not judged())):
     (R / 'nothing-to-show').write_text(''); sys.exit(f'not accepted: {v}, now {h[:7]}')
+def verify_passports(project):
+    for scope in place.passport_scopes(sys.argv[1], path):
+        result = place.archive_passports(project, '-verify', '-work', scope)
+        if result.returncode:
+            sys.exit(result.stdout + result.stderr)
+
 if mode == 'gate':
+    if h == head:
+        verify_passports(R / 'project')
+    else:
+        # The retained, checked candidate may predate the final attempt.
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = pathlib.Path(tmp) / 'candidate'
+            cmd = ['git', '-C', str(R / 'project'), '-c', 'core.hooksPath=/dev/null', 'worktree']
+            subprocess.run([*cmd, 'add', '--quiet', '--detach', candidate, h], check=True)
+            try:
+                verify_passports(candidate)
+            finally:
+                subprocess.run([*cmd, 'remove', '--force', candidate], check=True)
     (R / 'approved-version').write_text(h)
     (R / 'approved-head').write_text(head)
     if limited:

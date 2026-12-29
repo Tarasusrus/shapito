@@ -33,8 +33,15 @@ func (p *Project) AdoptPrompt(path, actor string) (*Doc, error) {
 }
 
 func promptPath(root, path string) (string, error) {
-	if !filepath.IsLocal(path) || filepath.Ext(path) != ".md" {
+	if filepath.Ext(path) != ".md" {
 		return "", fmt.Errorf("%s: prompt must be a Markdown file in the package", path)
+	}
+	return localFile(root, path)
+}
+
+func localFile(root, path string) (string, error) {
+	if !filepath.IsLocal(path) {
+		return "", fmt.Errorf("%s: expected a path inside the project", path)
 	}
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {

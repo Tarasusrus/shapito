@@ -12,6 +12,29 @@ import (
 
 const goodSpec = "### REQ-1 Works\nProblem: it does not\n- AC-1.1 WHEN a THEN b SHALL c. Check: run it\n## Limits\nx\n"
 
+func TestArchivistDetectsMissingJournal(t *testing.T) {
+	e := setup(t)
+	if err := os.Remove(filepath.Join(e.dir, ".sdd", "journal.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	e.fails("cannot open archivist journal", "archivist", "-verify")
+}
+
+func TestArchivistRejectsPendingVerification(t *testing.T) {
+	e := setup(t)
+	e.fails("choose either", "archivist", "-pending", "-verify")
+}
+
+func TestArchivistVerificationPreservesAnIncompleteJournal(t *testing.T) {
+	e := setup(t)
+	journal := filepath.Join(".sdd", "journal.jsonl")
+	e.write(journal, "{")
+	e.fails("journal line 1 is incomplete", "archivist", "-verify")
+	if e.read(journal) != "{" {
+		t.Fatal("verification modified the journal")
+	}
+}
+
 type env struct {
 	*testing.T
 	dir string
