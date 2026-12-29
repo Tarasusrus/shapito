@@ -15,6 +15,10 @@ It puts everything into `~/.shapito` and one link into `~/.local/bin`. Dagu, mic
 downloaded from their authors and are not run unless the checksum agrees; the agent programs come from npm in fixed versions. Your own Dagu, Claude and Codex are not touched.
 To remove Shapito, delete these two; the logins are the `shapito-claude` item of the keychain and `~/.codex-shapito`.
 
+## Folder map
+
+Run `shapito map` inside a Git checkout and open the printed link. See the [map guide](project_map/README.md) for refresh behavior and extension exercises.
+
 ## Log in
 
 ```

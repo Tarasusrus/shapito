@@ -1,0 +1,49 @@
+:root {
+    color-scheme: light dark;
+    font: 1rem/1.5 system-ui, sans-serif;
+}
+
+body {
+    max-width: 72rem;
+    margin: auto;
+    padding: 2rem 1rem;
+}
+
+header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+h1, h2 { margin: 0; }
+button { font: inherit; padding: .5rem .75rem; cursor: pointer; }
+button:disabled { cursor: default; }
+
+.map-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    grid-template-areas: "map tests";
+    gap: 1rem;
+}
+
+.map-content { grid-area: map; }
+.tests { grid-area: tests; }
+.map-layout > section { border: 1px solid GrayText; border-radius: .5rem; padding: 1rem; }
+
+.folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: .75rem;
+    margin-top: 1rem;
+}
+
+.folder { min-height: 3rem; }
+.folder, .modules, h2 { overflow-wrap: anywhere; }
+
+@media (max-width: 42rem) {
+    .map-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "map" "tests";
+    }
+}

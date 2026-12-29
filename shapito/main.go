@@ -31,11 +31,18 @@ shapito passport-audit [-all-worktrees] [-out REPORT.json]
 shapito archivist [-work WORK] [-pending | -verify]
 shapito ready   WORK
 shapito do      [NAME]     say what is needed in the folder of a git project, or go on with a work
+shapito map                open the local folder map for the current Git checkout
 shapito login              logins of its own for the agents
 
 kinds: context research goal spec design plan report prompt`
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "_go-worker" {
+		if len(os.Args) != 2 || !runGoWorker(os.Stdin, os.Stdout) {
+			os.Exit(2)
+		}
+		return
+	}
 	if err := runWithRevisionHook(os.Args[1:], ".", wakeArchivist); err != nil {
 		fmt.Fprintln(os.Stderr, "shapito:", err)
 		os.Exit(1)
@@ -46,6 +53,9 @@ func main() {
 func factory(script string, args []string) error {
 	exe, err := os.Executable()
 	if err == nil {
+		exe, err = filepath.Abs(exe)
+	}
+	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
 	if err != nil {
@@ -54,6 +64,9 @@ func factory(script string, args []string) error {
 	path := filepath.Join(filepath.Dir(filepath.Dir(exe)), "factory", script)
 	if _, err := os.Stat(path); err != nil {
 		return errors.New("the factory is not installed next to this program, see README")
+	}
+	if script == "map_server.py" {
+		args = append(args, "--go-worker", exe)
 	}
 	by := map[string]string{".py": "python3", ".sh": "bash"}[filepath.Ext(path)]
 	full, err := exec.LookPath(by)
@@ -77,6 +90,12 @@ func runWithRevisionHook(args []string, dir string, onRevision func(string, stri
 		}
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "map" {
+		if len(args) != 0 {
+			return errors.New("usage: shapito map")
+		}
+		return factory("map_server.py", []string{dir})
+	}
 	arg := ""
 	var first []string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {

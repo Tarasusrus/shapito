@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shapito · Карта проекта</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #111519; --panel: #191f25; --line: #2c3842;
+  --text: #edf2f5; --secondary: #a6b4bf; --accent: #91e0c2;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: var(--bg); }
+h1,h2,h3,p { margin: 0; }
+h1 { font-size: 24px; font-weight: 650; }
+h2 { font-size: 15px; }
+h3 { font-size: 13px; }
+button,input { font: inherit; }
+button {
+  cursor: pointer; background: #242e36; color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+}
+button:hover, button[aria-pressed="true"] { border-color: var(--accent); }
+button:focus-visible,input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.single { padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.project { color: var(--accent); font-size: 12px; font-weight: 650; letter-spacing: .08em; }
+.meta, .muted { color: var(--secondary); font-size: 12px; }
+.metrics { display: grid; grid-template-columns: repeat(8,1fr); margin: 14px 0 0; gap: 6px; }
+.metric { padding: 9px 10px; background: var(--panel); border-radius: 8px; min-width: 0; }
+.metric dd { margin: 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.metric dt { color: var(--secondary); font-size: 11px; }
+.dashboard {
+  padding: 16px 24px;
+  display: grid; gap: 12px; align-items: stretch;
+  grid-template-columns: 200px minmax(0,1fr) 225px;
+  grid-template-areas: "left map right" "left terminal right";
+}
+.panel { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#left { grid-area: left; padding: 15px; }
+#graph-panel { grid-area: map; padding: 15px 15px 0; }
+#right { grid-area: right; padding: 15px; }
+#terminal { grid-area: terminal; padding: 12px 15px; background: #11171c; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#chart { height: 370px; }
+.rows { list-style: none; padding: 0; margin: 12px 0 0; }
+.rows li + li { margin-top: 6px; }
+.rows button { width: 100%; display: flex; gap: 6px; align-items: start; justify-content: space-between; text-align: left; overflow-wrap: anywhere; }
+.summary { margin: 12px 0 20px; }
+.summary div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+#details { max-height: 265px; overflow: auto; }
+#details li { overflow-wrap: anywhere; }
+#terminal .output { min-height: 90px; height: 103px; overflow: auto; margin: 8px 0; }
+#terminal .output p, input { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+#terminal .output p { padding: 2px 0; overflow-wrap: anywhere; }
+form { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+input { min-width: 0; flex: 1; padding: 7px 8px; color: inherit; background: #171f26; border: 1px solid var(--line); border-radius: 7px; }
+dialog { max-width: min(880px,94vw); max-height: 82vh; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+dialog::backdrop { background: #060a0dd0; }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+td,th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--secondary); }
+@media(max-width:1090px) {
+  .metrics { grid-template-columns: repeat(4,1fr); }
+  .dashboard { grid-template-columns: 160px minmax(0,1fr); grid-template-areas: "left map" "left terminal" "right right"; }
+}
+@media(max-width:670px) {
+  .single,.dashboard { padding: 12px; }
+  .dashboard { display: grid; grid-template-columns: minmax(0,1fr); grid-template-areas: "map" "terminal" "left" "right"; }
+  #chart { height: 310px; }
+  .heading { align-items: start; }
+  .metrics { grid-template-columns: repeat(2,1fr); }
+}
+</style>
+</head>
+<body>
+<header class="single">
+  <div class="heading">
+    <div><div class="project" id="project"></div><h1>Карта проекта</h1><p class="meta" id="revision"></p></div>
+    <button id="sessions" type="button">Сессии</button>
+  </div>
+  <dl id="metrics" class="metrics"></dl>
+</header>
+<main class="dashboard">
+  <aside class="panel" id="left">
+    <h2>Исходники</h2>
+    <ul class="rows" id="folders"></ul>
+  </aside>
+  <section class="panel" id="graph-panel" aria-labelledby="selection">
+    <div class="bar"><div><h2 id="selection">Обзор кода</h2><p class="muted" id="legend">Стрелки показывают импорты Go</p></div><button id="overview" type="button" hidden>К карте</button></div>
+    <div id="chart" aria-label="Граф зависимостей проекта"></div>
+  </section>
+  <aside class="panel" id="right">
+    <h2>Аналитика</h2>
+    <dl class="summary" id="analysis"></dl>
+    <h3 id="detail-heading">Языки</h3>
+    <ul class="rows" id="details"></ul>
+  </aside>
+  <section class="panel" id="terminal">
+    <div class="bar"><h2>Журнал сессии</h2><span class="muted">Архив прогона</span></div>
+    <div id="output" class="output" role="log"></div>
+    <form id="command"><label for="input">›</label><input id="input" aria-label="Команда просмотра" placeholder="help" autocomplete="off"><button type="submit">Выполнить</button></form>
+  </section>
+</main>
+<dialog id="session-dialog">
+  <div class="bar"><h2>Сессии агентов</h2><form method="dialog"><button>Закрыть</button></form></div>
+  <p class="muted" id="coverage"></p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Начало</th><th>Роль</th><th>Модель</th><th>Время</th><th>Вход</th><th>Выход</th><th>Архив</th><th>Результат</th></tr></thead>
+      <tbody id="session-rows"></tbody>
+    </table>
+  </div>
+</dialog>
+<script>/*ECHARTS*/</script>
+<script>
+const data = /*SNAPSHOT*/null;
+const byId = id => document.getElementById(id);
+const num = new Intl.NumberFormat('ru-RU');
+const shortNum = new Intl.NumberFormat('ru-RU', {notation: 'compact', maximumFractionDigits: 1});
+const filePlural = new Intl.PluralRules('ru-RU');
+const flatSources = Object.values(data.groups).flat();
+const totals = data.totals;
+const labels = {go: 'Go', python: 'Python', shell: 'Shell'};
+const outcomes = {done:'Завершено', refused:'Остановлено', broke:'Сбой', 'no-end':'Нет итога', lost:'Прервано', 'old-tests':'Замечание к прежним тестам', 'refused-result':'Результат возвращён', asks:'Вопрос владельцу'};
+const clock = new Intl.DateTimeFormat('ru-RU', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+function duration(seconds) {
+  if (seconds == null) return '—';
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} ч ${Math.floor(seconds % 3600 / 60)} мин`;
+  if (seconds >= 60) return `${Math.floor(seconds / 60)} мин ${Math.round(seconds % 60)} с`;
+  return `${Math.round(seconds)} с`;
+}
+function bytes(value) {
+  return value >= 1e6 ? `${num.format(Math.round(value / 1e5) / 10)} МБ` : `${num.format(Math.round(value / 1e3))} КБ`;
+}
+function create(tag, text) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  return node;
+}
+function pairs(target, rows, cardClass = '') {
+  target.replaceChildren(...rows.map(([label, value]) => {
+    const row = create('div');
+    row.className = cardClass;
+    row.append(create('dt', label), create('dd', value));
+    return row;
+  }));
+}
+function list(target, values) {
+  target.replaceChildren(...values.map(value => {
+    const row = create('li');
+    row.append(value);
+    return row;
+  }));
+}
+byId('project').textContent = data.project;
+byId('revision').textContent = `Снимок ${data.revision} · прогон ${data.run}`;
+pairs(byId('metrics'), [
+  ['Работа агентов', duration(totals.work)], ['От начала до конца', duration(totals.elapsed)],
+  ['Токены · вход / выход', `${shortNum.format(totals.input)} / ${shortNum.format(totals.output)}`],
+  ['Архивы сессий', bytes(totals.bytes)], ['Сессии', totals.sessions], ['Роли агентов', totals.roles],
+  ['CPU', '—'], ['Память', '—']
+], 'metric');
+pairs(byId('analysis'), [
+  ['Группы исходников', Object.keys(data.groups).length], ['Файлы исходников', flatSources.length],
+  ['Импорты Go', data.links.length], ['Тестовые файлы', data.testCount],
+  ['Ошибки анализа', data.issues.length]
+]);
+
+let selected;
+const chart = echarts.init(byId('chart'));
+function folderButtons() {
+  list(byId('folders'), Object.entries(data.groups).map(([name, items]) => {
+    const button = create('button', name);
+    button.setAttribute('aria-pressed', String(name === selected));
+    button.append(create('span', items.length));
+    button.onclick = () => showMap(name);
+    return button;
+  }));
+}
+function showFile(path) {
+  byId('detail-heading').textContent = path;
+  const incoming = data.links.filter(link => link.target === path).map(link => '← ' + link.source);
+  const outgoing = data.links.filter(link => link.source === path).map(link => '→ ' + link.target);
+  const items = [...incoming, ...outgoing];
+  list(byId('details'), (items.length ? items : ['В снимке нет связей для этого файла.']).map(item => create('span', item)));
+}
+function showMap(folder) {
+  selected = folder;
+  folderButtons();
+  byId('selection').textContent = folder ?? 'Обзор кода';
+  byId('overview').hidden = folder == null;
+  const modules = data.groups[folder];
+  const folderPaths = new Set(modules?.map(item => item.relativePath));
+  const links = folder ? data.links.filter(edge => folderPaths.has(edge.source) || folderPaths.has(edge.target)) : data.groupLinks;
+  const neighbors = new Set(links.flatMap(({source, target}) => [source, target]));
+  const entries = modules
+    ? [...neighbors].map(path => [path, path.split('/').pop(), folderPaths.has(path) ? 'В группе' : 'Вне группы'])
+    : Object.entries(data.groups).map(([name, items]) => {
+      const suffix = {one:'файл', few:'файла', many:'файлов'}[filePlural.select(items.length)];
+      return [name, name, `${items.length} ${suffix}`];
+    });
+  byId('legend').textContent = folder && !links.length
+    ? 'Связи Go для этой группы не найдены. Файлы перечислены в аналитике.'
+    : 'Стрелки показывают импорты Go · перетаскивание и масштабирование';
+  const nodes = links.length || !folder ? entries : [];
+  const narrow = chart.getWidth() < 460;
+  chart.setOption({animation: false, series: [{
+    type: 'graph', layout: folder ? 'circular' : 'none', roam: true, circular: {rotateLabel: false},
+    top: 62, bottom: 62, left: narrow ? '18%' : '15%', right: narrow ? '18%' : '15%',
+    symbol: 'roundRect', symbolSize: [narrow ? 78 : folder ? 106 : 126, 42],
+    data: nodes.map(([id, name, subtitle], index) => ({id, name, subtitle,
+      x: index % 3, y: Math.floor(index / 3)})),
+    links, edgeSymbol: ['none','arrow'], edgeSymbolSize: 10,
+    itemStyle: {color:'#25333c', borderColor:'#5f9e91', borderWidth:1.3},
+    lineStyle: {color:'#90d7c0', opacity:.8, width:2, curveness:.13},
+    label: {show:true, position:'inside', color:'#edf2f5', fontSize:11, overflow:'truncate', width:narrow ? 73 : folder ? 99 : 120,
+      formatter: event => event.name + '\n' + event.data.subtitle},
+    emphasis: {focus:'adjacency', itemStyle:{color:'#35514f'}, lineStyle:{width:3}}
+  }]}, true);
+  byId('detail-heading').textContent = folder ? 'Файлы группы' : 'Языки';
+  list(byId('details'), modules ? modules.map(item => {
+    const button = create('button', item.relativePath);
+    button.onclick = () => showFile(item.relativePath);
+    return button;
+  }) : Object.entries(data.languages).map(([lang, count]) => create('span', `${labels[lang]} · ${count}`)));
+}
+chart.on('click', event => {
+  if (event.dataType !== 'node') return;
+  if (selected) showFile(event.data.id);
+  else showMap(event.data.id);
+});
+new ResizeObserver(() => chart.resize()).observe(byId('chart'));
+byId('overview').onclick = () => showMap();
+showMap();
+
+byId('coverage').textContent = `Итоговые токены есть у ${totals.tokenCoverage} из ${totals.sessions} сессий, время записано у ${totals.secondsCoverage}. CPU и память в этом прогоне не измерялись.`;
+const sessionRows = data.sessions.slice().reverse().map(item => {
+  const usage = item.usage;
+  const tokenText = key => usage && (usage.final || usage[key]) ? (usage.final ? '' : '≥ ') + num.format(usage[key]) : '—';
+  const row = create('tr');
+  for (const value of [clock.format(new Date(item.at * 1000)), item.role, item.model || item.program,
+      duration(item.seconds), tokenText('in'), tokenText('out'), bytes(item.bytes),
+      outcomes[item.outcome] || item.outcome]) row.append(create('td', value));
+  return row;
+});
+byId('session-rows').replaceChildren(...sessionRows);
+const sessions = () => byId('session-dialog').showModal();
+byId('sessions').onclick = sessions;
+function write(line) {
+  const output = byId('output');
+  output.append(create('p', line));
+  output.scrollTop = output.scrollHeight;
+}
+for (const item of data.sessions.slice(-4)) {
+  write(`${clock.format(new Date(item.at * 1000))}  ${item.role}  ${outcomes[item.outcome] || item.outcome}  ${duration(item.seconds)}`);
+}
+const commands = {
+  help: () => write('help — команды · sessions — сессии · map — обзор · clear — очистить окно'),
+  sessions,
+  map: () => showMap(),
+  clear: () => byId('output').replaceChildren()
+};
+byId('command').onsubmit = event => {
+  event.preventDefault();
+  const input = byId('input');
+  const command = input.value.trim().toLowerCase();
+  if (!command) return;
+  write('› ' + command);
+  if (Object.hasOwn(commands, command)) commands[command]();
+  else write('Введи help для списка команд просмотра.');
+  input.value = '';
+};
+</script>
+</body>
+</html>
