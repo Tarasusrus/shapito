@@ -654,6 +654,32 @@ runpy.run_path('step.py', run_name='__main__')
                               env={**self.env, 'PYTHONPATH': str(FACTORY)})
         self.assertEqual((done.returncode, done.stdout.strip()), (9, "DOOR 'AGREED WORDS'"), done.stderr)
 
+    def test_reconciled_passports_are_saved_without_the_lock_ignored_or_not(self):
+        self.checkout()
+        binary = self.home / 'bin' / 'shapito'
+        binary.parent.mkdir()
+        # like the Archivist it writes the journal and a revision and leaves a lock; the refusal to verify stops the step before any sandbox
+        binary.write_text(f'''#!{sys.executable}
+import pathlib, sys
+if '-verify' in sys.argv: sys.exit('STOP')
+open('.sdd/lock', 'w').close()
+new = pathlib.Path('.sdd/objects'); new.mkdir(exist_ok=True); (new / str(len(list(new.iterdir())))).touch()
+open('.sdd/journal.jsonl', 'a').write('RECONCILED\\n')
+''')
+        binary.chmod(0o755)
+        (self.project / '.sdd').mkdir()
+        (self.project / '.sdd/journal.jsonl').write_text('')
+        for number, ignored in enumerate(('', '.sdd/lock\n', '.sdd/\n')):
+            with self.subTest(ignored=ignored):
+                (self.project / '.gitignore').write_text(ignored)
+                self.git(self.project, 'add', '-f', '.gitignore', '.sdd/journal.jsonl')
+                self.git(self.project, 'commit', '-qm', 'start')
+                done = self.script('step.py', 'check', 'x')
+                self.assertEqual(done.returncode, 5, done.stderr)
+                self.assertIn('STOP', done.stdout)
+                self.assertEqual(self.git(self.project, 'log', '-1', '--format=%s', '--name-only').split('\n'),
+                                 ['Reconcile document passports', '', '.sdd/journal.jsonl', f'.sdd/objects/{number}'])
+
 
 if __name__ == '__main__':
     unittest.main()

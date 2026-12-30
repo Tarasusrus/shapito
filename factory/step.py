@@ -99,8 +99,9 @@ if role in ('check-first', 'check', 'check-alone'):
     if result.stdout:
         log('passports', text=result.stdout)
     if git('status', '--porcelain', '--untracked-files=all', *project_paths, check=True).stdout:
-        git('add', '-A', *project_paths, check=True)
-        git('commit', '-qm', 'Reconcile document passports', *project_paths, check=True)
+        git('add', '-A', check=True); git('add', '-f', '.sdd', check=True)  # the project may ignore them; around an ignored path git refuses to add
+        git('reset', '-q', '--', '.sdd/lock', check=True)
+        git('commit', '-qm', 'Reconcile document passports', check=True)
     if role != 'check-first':
         for scope in place.passport_scopes(run, O.get('path')):
             result = place.archive_passports(proj, '-verify', '-work', scope)
