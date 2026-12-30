@@ -386,7 +386,7 @@ class ReviewTests(unittest.TestCase):
         kits = {name: json.loads((FACTORY / 'roles' / f'{name}.json').read_text()) for name in
                 ('coder', 'coder-codex', 'acceptor', 'tester', 'architect', 'check')}
         table = effort.table()
-        for level, claude, codex in (('light', 'medium', 'low'), ('normal', 'medium', 'low'), ('strict', 'high', 'high')):
+        for level, claude, codex in (('light', 'medium', 'low'), ('normal', 'medium', 'low'), ('strict', 'medium', 'low')):
             for name, kit in kits.items():
                 with self.subTest(level=level, role=name):
                     model = 'claude-sonnet-5-6' if (level, name) == ('light', 'coder') else kit['model']

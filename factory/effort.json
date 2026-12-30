@@ -1,5 +1,5 @@
 {
   "light": {"reviews": 1, "claude": "medium", "codex": "low", "models": {"coder": "claude-sonnet-5-6"}},
   "normal": {"reviews": 2, "claude": "medium", "codex": "low", "models": {}},
-  "strict": {"reviews": 3, "claude": "high", "codex": "high", "models": {}}
+  "strict": {"reviews": 3, "claude": "medium", "codex": "low", "models": {}}
 }

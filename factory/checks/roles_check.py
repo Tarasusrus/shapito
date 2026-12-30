@@ -25,7 +25,7 @@ def asked(run, role):  # what the program itself asked the model for, and what t
     told = [json.load(open(x)) for x in sorted(glob.glob(f'{place.RUNS}/{P}{run}/[0-9]*-{role}/out/asked.json'))]; wrote = [e for e in map(json.loads, open(place.RUNS / (P + run) / 'journal.jsonl')) if e['role'] == role and e['event'] == 'start']
     return [(x['model'], x['depth']) for x in told], [(e['model'], e.get('depth')) for e in wrote]
 def once_each(run, role): return tuple(map(set, asked(run, role)))  # a launch that broke is repeated
-T = json.load(open(F / 'effort.json')); worth('n', level='light', **T['light']); worth('w', level='strict', **T['strict']); worth('d', level='strict', **T['strict']); worth('z', **{**T['light'], 'models': {'coder': 'gpt-6.2-sol'}}); worth('v', level='light', reviews=1)
+T = json.load(open(F / 'effort.json')); worth('n', level='light', **T['light']); deep = {**T['strict'], 'claude': 'high', 'codex': 'high'}; worth('w', level='strict', **deep); worth('d', level='strict', **deep); worth('z', **{**T['light'], 'models': {'coder': 'gpt-6.2-sol'}}); worth('v', level='light', reviews=1)
 with cf.ThreadPoolExecutor(8) as ex:
     j = {k: ex.submit(step, *k) for k in [('a', 'architect', 'architect'), ('c', 'acceptor', 'acceptor-accept'), ('d', 'acceptor-claude', 'claude-acceptor'), ('e', 'coder-codex', 'codex-coder'), ('f', 'coder-practice', 'coder-good'), ('g', 'broken-practice', 'coder-good'), ('z', 'coder', 'coder-good'), ('h', 'acceptor', 'acceptor-breaks', 'project-ok')]}
     n = ex.submit(lambda: (step('n', 'tester', 'tester-notes'), step('n', 'coder', 'coder-tests'), step('n', 'coder', 'coder-good')))
@@ -35,7 +35,7 @@ for run, role in (('a', 'architect'), ('n', 'tester'), ('n', 'coder'), ('c', 'ac
 said('MARK-PRACTICE-EXAMPLE' in heard('f', 'coder-practice'), 'a practice reached the coder who has it'); said('MARK-PRACTICE' not in heard('n', 'coder'), 'and not the one who does not')
 said(r['g']['outcome'] == 'refused', 'an unknown practice: not started', r['g'])
 said(once_each('n', 'coder') == ({('claude-sonnet-5-6', 'medium')},) * 2, 'the coder of a light work: its own model and depth, the same after a return', asked('n', 'coder'))
-said(once_each('w', 'acceptor') == ({('gpt-6.2-sol', 'high')},) * 2, 'the acceptor of a strict work thinks deeper', asked('w', 'acceptor')); said(once_each('d', 'acceptor-claude') == ({('claude-opus-5-6', 'high')},) * 2, 'and so does Claude', asked('d', 'acceptor-claude'))
+said(once_each('w', 'acceptor') == ({('gpt-6.2-sol', 'high')},) * 2, 'the acceptor of a work with a greater depth thinks deeper', asked('w', 'acceptor')); said(once_each('d', 'acceptor-claude') == ({('claude-opus-5-6', 'high')},) * 2, 'and so does Claude', asked('d', 'acceptor-claude'))
 said(once_each('c', 'acceptor') == ({('gpt-6.2-sol', 'low')}, {('gpt-6.2-sol', None)}) and once_each('a', 'architect') == once_each('v', 'tester-old') == ({('claude-opus-5-6', 'medium')}, {('claude-opus-5-6', None)}), 'a work without a depth runs as before', (asked('c', 'acceptor'), asked('a', 'architect'), asked('v', 'tester-old')))
 limit = lambda run: {e['minutes'] for e in map(json.loads, open(place.RUNS / (P + run) / 'journal.jsonl')) if e['event'] == 'start'}
 said((limit('w'), limit('c')) == ({20}, {10}), 'who thinks deeper has more time', (limit('w'), limit('c')))

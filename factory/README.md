@@ -88,12 +88,15 @@ not touch works that have begun. Works without a level get three.
 
 The same row sets how deep the models think: `claude` and `codex` hold the depth
 for each program, `models` names the roles that get another model than the one in
-their file. A light work is written by a cheaper model of the same vendor; a
-strict one makes every role think at `high`. Only the coder is made cheaper: the
-acceptor, the testers, the architect and the authors of documents keep their
-model on every level. A model of the other vendor is refused, so the one who
-checks never comes from the vendor of the one who wrote. A return does not raise
-the model or the depth. At `high` a role gets twice the time written in its file.
+their file. A light work is written by a cheaper model of the same vendor. The
+depth is the same on every level: in a small trial `high` took three times as
+much and found no more. The table still takes it, for a rare work that needs it,
+and a role at `high` gets twice the time written in its file.
+
+Only the coder is made cheaper: the acceptor, the testers, the architect and the
+authors of documents keep their model on every level. A model of the other
+vendor is refused, so the one who checks never comes from the vendor of the one
+who wrote. A return does not raise the model or the depth.
 The journal names the model at every start, and the depth when the row sets one.
 
 A review is an answer of the acceptor and a repair is a result of the coder; a
