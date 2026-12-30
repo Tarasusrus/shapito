@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import instruments, journal_read as trace, limits, papers, prompt as passports, review, rules, tongue, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, review, rules, tongue, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -66,6 +66,9 @@ if r['program'] != 'command':
         r = json.loads(sources.bound(role_path))
     except (ValueError, passports.BadPrompt) as e:
         end(2, 'refused', why=str(e))
+try: r['model'], depth = effort.pick(effort.of(R), role, r)
+except ValueError as e: end(2, 'refused', why=str(e))
+if depth in effort.DEEP: r['minutes'] *= 2  # the time of a role is measured on the usual depth
 nobody = sorted(set(r) - set(rules.RESTRICTIONS) - rules.FREE)
 if nobody and r['program'] != 'command': log('end', outcome='refused'); print(json.dumps({'outcome': 'refused', 'why': f'nobody holds these restrictions of the role: {nobody}'})); sys.exit(2)
 try: I = instruments.of(role, O.get('path'), R / 'strategy.json' if os.environ.get('SHPT_CHECKS') == '1' and (R / 'strategy.json').exists() else None, read_source=sources.bound) if r['program'] != 'command' else {}
@@ -124,7 +127,7 @@ if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C',
 if code_review:  # the version before the change, to see what was wrong already
     (j / 'base').mkdir(); index = {**os.environ, 'GIT_INDEX_FILE': str(job / 'base-index')}
     git('read-tree', (R / 'base').read_text().strip(), env=index, check=True); git('checkout-index', '-a', '-f', f"--prefix={j / 'base'}/", env=index, check=True)
-json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
+json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'depth': depth, 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
@@ -144,7 +147,7 @@ for d in sorted(R.glob(f'[0-9]*-{role}')):  # a run whose factory died: say what
         old = json.load(open(d / 'run.json'))['containers']['agent']; shutil.rmtree(pathlib.Path('/private/tmp') / old, ignore_errors=True)
         subprocess.run([MSB, 'rm', '-f', old], capture_output=True, env={**os.environ, **place.MSB_ENV})
 t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
-log('start', run=keep.name, program=r['program'], model=r['model'], granted=native,
+log('start', run=keep.name, program=r['program'], model=r['model'], **({'depth': depth} if depth else {}), minutes=r['minutes'], granted=native,
     **({'prompts': sources.refs} if sources.refs else {}),
     **({'repair': repairs + 1} if role == 'coder' and completed else {}))
 menv = {**os.environ, **place.MSB_ENV}

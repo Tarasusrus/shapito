@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 FACTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FACTORY))
@@ -381,6 +382,51 @@ class ReviewTests(unittest.TestCase):
         source = (FACTORY / 'order.py').read_text()
         self.assertLess(source.index('effort.table()'), source.index('R.mkdir('))
 
+    def test_level_sets_the_model_and_the_depth(self):
+        kits = {name: json.loads((FACTORY / 'roles' / f'{name}.json').read_text()) for name in
+                ('coder', 'coder-codex', 'acceptor', 'tester', 'architect', 'check')}
+        table = effort.table()
+        for level, claude, codex in (('light', 'medium', 'low'), ('normal', 'medium', 'low'), ('strict', 'high', 'high')):
+            for name, kit in kits.items():
+                with self.subTest(level=level, role=name):
+                    model = 'claude-sonnet-5-6' if (level, name) == ('light', 'coder') else kit['model']
+                    depth = dict(claude=claude, codex=codex).get(kit['program'])
+                    self.assertEqual(effort.pick(table[level], name, kit), (model, depth))
+        for row in (None, {'level': 'light', 'reviews': 1}):
+            self.assertEqual(effort.pick(row, 'coder', kits['coder']), (kits['coder']['model'], None))
+
+    def test_wrong_table_is_refused(self):
+        good = json.loads((FACTORY / 'effort.json').read_text())
+        home = self.home / 'factory'
+        for name in ('roles', 'guest'):
+            (home / name).parent.mkdir(exist_ok=True)
+            (home / name).symlink_to(FACTORY / name)
+        with mock.patch.object(effort.place, 'F', home):
+            for level, change in (('light', {}), ('light', {'models': {'nobody': 'claude-opus-5-6'}}),
+                                  ('light', {'models': {'coder': 'gpt-6.2-sol'}}), ('light', {'models': {'coder': 'claude-sonet-5-6'}}),
+                                  ('light', {'models': []}), ('light', {'models': {'check': 'claude-opus-5-6'}}),
+                                  ('strict', {'codex': 'max', 'models': {'acceptor': 'gpt-5.5'}}),
+                                  ('strict', {'models': {'acceptor': 'claude-opus-5-6'}}),
+                                  ('strict', {'models': {'acceptor': 'gpt-0'}}), ('normal', {'claude': 'deep'}),
+                                  ('normal', {'codex': 'ultra'}), ('normal', {'claude': None}), ('normal', {'reviews': 0}),
+                                  ('normal', {'more': 1}), ('urgent', good['light'])):
+                with self.subTest(level=level, change=change):
+                    (home / 'effort.json').write_text(json.dumps({**good, level: {**good.get(level, {}), **change}}))
+                    if change:
+                        self.assertRaises(ValueError, effort.table)
+                    else:
+                        self.assertEqual(effort.table(), good)
+
+    def test_program_is_told_the_depth_only_when_there_is_one(self):
+        sys.path.insert(0, str(FACTORY / 'guest'))
+        self.addCleanup(sys.path.remove, str(FACTORY / 'guest'))
+        import depth
+        self.assertEqual(depth.claude({'model': 'm', 'depth': 'high'}), ['--model', 'm', '--effort', 'high'])
+        self.assertEqual(depth.codex({'model': 'm', 'depth': 'high'}), 'model = "m"\nmodel_reasoning_effort = "high"\n')
+        for job in ({'model': 'm'}, {'model': 'm', 'depth': None}):
+            self.assertEqual(depth.claude(job), ['--model', 'm'])
+            self.assertEqual(depth.codex(job), 'model = "m"\nmodel_reasoning_effort = "low"\n')
+
     def test_parts_and_tasks_keep_the_row_the_work_began_with(self):
         effort.settle(self.run_dir, dict(path='spec', stakes='light', if_wrong='x', why='x'))
         kept = effort.of(self.run_dir)
@@ -402,7 +448,7 @@ class ReviewTests(unittest.TestCase):
     def test_level_is_written_before_the_process_starts(self):
         fake = self.home / 'bin' / 'dagu'
         fake.parent.mkdir()
-        fake.write_text('#!/bin/sh\ncp "$SHAPITO_HOME/runs/work/effort.json" "$SHAPITO_HOME/seen"\n')
+        fake.write_text('#!/bin/sh\ncd "$SHAPITO_HOME/runs/work"; cp effort.json ../../seen; cp journal.jsonl ../../told\n')
         fake.chmod(0o755)
         order = dict(task='x', for_whom='x', done_when='x', check='x', if_wrong='x', importance='x', urgency='x',
                      path='light', why='x')
@@ -423,7 +469,8 @@ runpy.run_path('order.py', run_name='__main__')
         done = subprocess.run([sys.executable, '-c', code, str(given), str(self.home)], cwd=FACTORY, capture_output=True,
                               text=True, env={**self.env, 'PYTHONPATH': str(FACTORY), 'PATH': f'{fake.parent}:{os.environ["PATH"]}'})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads((self.home / 'seen').read_text()), {'level': 'light', 'reviews': 1})
+        self.assertEqual(json.loads((self.home / 'seen').read_text()), {'level': 'light', **effort.table()['light']})
+        self.assertIn('effort', [json.loads(line)['event'] for line in (self.home / 'told').read_text().splitlines()])
 
     def test_every_path_with_an_owner_asks_them_at_the_limit(self):
         for name in ('light', 'normal', 'strict', 'story'):

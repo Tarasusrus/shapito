@@ -1,5 +1,5 @@
 # Runs as root inside the sandbox: starts the agent as an ordinary user, then collects the result.
-import json, os, subprocess, sys, time, shutil
+import json, os, subprocess, sys, time, shutil, depth
 job = json.load(open('/job/job.json')); schema = '/job/guest/' + ('review.schema.json' if job.get('code_review') else 'verdict.schema.json'); os.makedirs('/out', exist_ok=True)
 if job['program'] != 'command' and not job.get('prompt_passports'):
     sys.exit('no verified prompt passports in the assignment')
@@ -18,12 +18,10 @@ elif job['program'] == 'claude':
     env.update(DISABLE_AUTOUPDATER='1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
     if job['fake']: env.update(ANTHROPIC_BASE_URL='http://127.0.0.1:18777', ANTHROPIC_API_KEY='fake')
     else: env['CLAUDE_CODE_OAUTH_TOKEN'] = os.environ['CLAUDE_CODE_OAUTH_TOKEN']
-    cmd = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--model', job['model'], '--tools', ','.join(n for n in job['native'] if '__' not in n), *(['--mcp-config', json.dumps({'mcpServers': {'bench': {'command': 'python3', 'args': ['/job/guest/mcp.py', 'stage']}}})] if 'mcp__bench__stage' in job['native'] else []), '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--permission-mode', 'bypassPermissions', '--no-session-persistence', '--system-prompt', job['prompt']] + (['--json-schema', open(schema).read()] if job['judges'] else [])
+    cmd = ['claude', '-p', '--output-format', 'stream-json', '--verbose', *depth.claude(job), '--tools', ','.join(n for n in job['native'] if '__' not in n), *(['--mcp-config', json.dumps({'mcpServers': {'bench': {'command': 'python3', 'args': ['/job/guest/mcp.py', 'stage']}}})] if 'mcp__bench__stage' in job['native'] else []), '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--permission-mode', 'bypassPermissions', '--no-session-persistence', '--system-prompt', job['prompt']] + (['--json-schema', open(schema).read()] if job['judges'] else [])
 else:
     os.makedirs('/home/agent/.codex'); prov = 'model_provider = "fake"\n' if job['fake'] else ''
-    open('/home/agent/.codex/config.toml', 'w').write(f'''model = "{job['model']}"
-model_reasoning_effort = "low"
-{prov}web_search = "disabled"
+    open('/home/agent/.codex/config.toml', 'w').write(f'''{depth.codex(job)}{prov}web_search = "disabled"
 model_catalog_json = "/job/guest/catalog.json"
 developer_instructions = {json.dumps(job['prompt'])}
 [model_providers.fake]

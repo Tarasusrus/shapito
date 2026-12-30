@@ -8,7 +8,7 @@ def claude(d):
     n = sum(1 for m in d['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result')
     heard(d)
     if d.get('tools'): json.dump([t for t in d['tools'] if 'Placeholder' in t['name']], open('/out/ph.json', 'w'))
-    if d.get('tools'): save([t['name'] for t in d['tools']])
+    if d.get('tools'): save([t['name'] for t in d['tools']]); asked(d)
     st = plan[n] if d.get('tools') and n < len(plan) else {'say': 'ok'}
     st = fill(st, d)
     if 'say' in st: blk, delta, stop = {'type': 'text', 'text': ''}, {'type': 'text_delta', 'text': st['say']}, 'end_turn'
@@ -26,7 +26,7 @@ def codex(d):
     walk(d.get('tools') or [])
     for i in d['input']:
         if i.get('type') == 'additional_tools': walk(i['tools'])
-    heard(d); save(names); st = plan[n] if n < len(plan) else {'say': 'ok'}
+    heard(d); save(names); asked(d); st = plan[n] if n < len(plan) else {'say': 'ok'}
     st = fill(st, d)
     if 'say' in st: it = {'type': 'message', 'id': f'm{n}', 'role': 'assistant', 'status': 'completed', 'content': [{'type': 'output_text', 'text': st['say'], 'annotations': []}]}
     else:
@@ -34,6 +34,7 @@ def codex(d):
         if ns.get(st['tool']): it['namespace'] = ns[st['tool']]
     r = {'id': f'r{n}', 'object': 'response', 'status': 'completed', 'output': [it], 'usage': {'input_tokens': 100, 'output_tokens': 10, 'total_tokens': 110, 'input_tokens_details': {'cached_tokens': 0}, 'output_tokens_details': {'reasoning_tokens': 0}}}
     return sse([{'type': 'response.created', 'response': {**r, 'status': 'in_progress', 'output': []}}, {'type': 'response.output_item.done', 'output_index': 0, 'item': it}, {'type': 'response.completed', 'response': r}])
+def asked(d): json.dump({'model': d['model'], 'depth': (d.get('output_config') or d.get('reasoning') or {}).get('effort')}, open('/out/asked.json', 'w'))
 def heard(d):
     s = json.dumps(d.get('system') or [i for i in d.get('input', []) if i.get('role') == 'developer'] or d.get('instructions'), ensure_ascii=False)
     if not os.path.exists('/out/heard.json') or len(s) > os.path.getsize('/out/heard.json'): open('/out/heard.json', 'w').write(s)

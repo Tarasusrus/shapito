@@ -58,7 +58,7 @@ so a project that must download its packages is not supported yet.
 | `rules.py` | Says what holds each restriction of a role: a program, nothing yet, or only a request |
 | `papers.py` | Makes documents of the agents' drafts and writes down the owner's yes in them |
 | `plan.py` | From requirements to parts, a design and tasks: checks that no criterion is lost, builds the tasks in order |
-| `effort.json`, `effort.py` | How many reviews a work deserves by the price of a mistake |
+| `effort.json`, `effort.py` | How many reviews, how deep a model thinks and which model writes, by the price of a mistake |
 | `strategy.json`, `instruments.py` | Which role must use which [instrument](../instruments/README.md); without its receipt the work is refused |
 | `rejoin.py`, `merge.py`, `said.py` | An old test in the way, handing over, the owner's words on a return |
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
@@ -85,6 +85,16 @@ the factory only checks that the evidence is there.
 will be built from them in `stakes`. The row is copied to the run before any
 model starts, parts and tasks inherit it, and a later change of the table does
 not touch works that have begun. Works without a level get three.
+
+The same row sets how deep the models think: `claude` and `codex` hold the depth
+for each program, `models` names the roles that get another model than the one in
+their file. A light work is written by a cheaper model of the same vendor; a
+strict one makes every role think at `high`. Only the coder is made cheaper: the
+acceptor, the testers, the architect and the authors of documents keep their
+model on every level. A model of the other vendor is refused, so the one who
+checks never comes from the vendor of the one who wrote. A return does not raise
+the model or the depth. At `high` a role gets twice the time written in its file.
+The journal names the model at every start, and the depth when the row sets one.
 
 A review is an answer of the acceptor and a repair is a result of the coder; a
 launch that broke is neither. When a work has used up its reviews, nothing is

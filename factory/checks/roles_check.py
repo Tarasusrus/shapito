@@ -20,14 +20,26 @@ import tempfile; plans = pathlib.Path(tempfile.mkdtemp())
 def own(text): f = plans / f'{len(text)}.json'; f.write_text(json.dumps([{'tool': 'Bash', 'input': {'command': f'echo "{text}" > test_mine.py; stage tests', 'description': 'x'}}, {'say': 'done receipt tests: @RECEIPT@'}])); return str(f)
 def told(run, role, plan):  # the owner has sent the work back
     d = place.RUNS / (P + run); d.mkdir(exist_ok=True); (d / 'owner-said.md').write_text('- OWNER-WORDS-42\n'); return step(run, role, plan, 'project-ok')
+def worth(run, **row): d = place.RUNS / (P + run); d.mkdir(parents=True, exist_ok=True); (d / 'effort.json').write_text(json.dumps(row))
+def asked(run, role):  # what the program itself asked the model for, and what the journal says about it
+    told = [json.load(open(x)) for x in sorted(glob.glob(f'{place.RUNS}/{P}{run}/[0-9]*-{role}/out/asked.json'))]; wrote = [e for e in map(json.loads, open(place.RUNS / (P + run) / 'journal.jsonl')) if e['role'] == role and e['event'] == 'start']
+    return [(x['model'], x['depth']) for x in told], [(e['model'], e.get('depth')) for e in wrote]
+def once_each(run, role): return tuple(map(set, asked(run, role)))  # a launch that broke is repeated
+T = json.load(open(F / 'effort.json')); worth('n', level='light', **T['light']); worth('w', level='strict', **T['strict']); worth('d', level='strict', **T['strict']); worth('z', **{**T['light'], 'models': {'coder': 'gpt-6.2-sol'}}); worth('v', level='light', reviews=1)
 with cf.ThreadPoolExecutor(8) as ex:
-    j = {k: ex.submit(step, *k) for k in [('a', 'architect', 'architect'), ('c', 'acceptor', 'acceptor-accept'), ('d', 'acceptor-claude', 'claude-acceptor'), ('e', 'coder-codex', 'codex-coder'), ('f', 'coder-practice', 'coder-good'), ('g', 'broken-practice', 'coder-good'), ('h', 'acceptor', 'acceptor-breaks', 'project-ok')]}
+    j = {k: ex.submit(step, *k) for k in [('a', 'architect', 'architect'), ('c', 'acceptor', 'acceptor-accept'), ('d', 'acceptor-claude', 'claude-acceptor'), ('e', 'coder-codex', 'codex-coder'), ('f', 'coder-practice', 'coder-good'), ('g', 'broken-practice', 'coder-good'), ('z', 'coder', 'coder-good'), ('h', 'acceptor', 'acceptor-breaks', 'project-ok')]}
     n = ex.submit(lambda: (step('n', 'tester', 'tester-notes'), step('n', 'coder', 'coder-tests'), step('n', 'coder', 'coder-good')))
     m = ex.submit(lambda: (step('m', 'coder', own('assert 1'), 'project-ok'), step('m', 'coder', own('assert 1 # better'), 'project-ok'))); w = [ex.submit(told, *x) for x in (('w', 'acceptor', 'acceptor-accept'), ('v', 'tester-old', 'tester-keeps'))]
     r = {k[0]: v.result() for k, v in j.items()}; t, c1, c2 = n.result(); m = m.result(); [x.result() for x in w]
 for run, role in (('a', 'architect'), ('n', 'tester'), ('n', 'coder'), ('c', 'acceptor'), ('e', 'coder-codex'), ('d', 'acceptor-claude')): said(whole(run, role), f'the whole instruction reached {role}')
 said('MARK-PRACTICE-EXAMPLE' in heard('f', 'coder-practice'), 'a practice reached the coder who has it'); said('MARK-PRACTICE' not in heard('n', 'coder'), 'and not the one who does not')
 said(r['g']['outcome'] == 'refused', 'an unknown practice: not started', r['g'])
+said(once_each('n', 'coder') == ({('claude-sonnet-5-6', 'medium')},) * 2, 'the coder of a light work: its own model and depth, the same after a return', asked('n', 'coder'))
+said(once_each('w', 'acceptor') == ({('gpt-6.2-sol', 'high')},) * 2, 'the acceptor of a strict work thinks deeper', asked('w', 'acceptor')); said(once_each('d', 'acceptor-claude') == ({('claude-opus-5-6', 'high')},) * 2, 'and so does Claude', asked('d', 'acceptor-claude'))
+said(once_each('c', 'acceptor') == ({('gpt-6.2-sol', 'low')}, {('gpt-6.2-sol', None)}) and once_each('a', 'architect') == once_each('v', 'tester-old') == ({('claude-opus-5-6', 'medium')}, {('claude-opus-5-6', None)}), 'a work without a depth runs as before', (asked('c', 'acceptor'), asked('a', 'architect'), asked('v', 'tester-old')))
+limit = lambda run: {e['minutes'] for e in map(json.loads, open(place.RUNS / (P + run) / 'journal.jsonl')) if e['event'] == 'start'}
+said((limit('w'), limit('c')) == ({20}, {10}), 'who thinks deeper has more time', (limit('w'), limit('c')))
+said(r['z']['outcome'] == 'refused' and not asked('z', 'coder')[1], 'a model of the other vendor: not started', r['z'])
 said(c1['outcome'] == 'refused-result' and 'test_calc.py' in c1['why'], 'the coder rewrote a test: refused', c1); said(c2['outcome'] == 'done', 'the coder without that: taken', c2)
 b = [open(x).read() for x in sorted(glob.glob(f'{place.RUNS}/{P}n/[0-9]*-coder/brief.md'))]
 said(all('MARK-TESTER-NOTES' in x for x in b), 'the notes of the tester reached the coder'); said('files outside the role' in b[1], 'the reason of the return too')
