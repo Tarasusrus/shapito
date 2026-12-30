@@ -94,5 +94,5 @@
  },
  "unchecked": ["factory/understand.", "factory/login.sh", "factory/last.sh", "factory/setup.sh", "factory/image/",
   "factory/map_", "factory/project_map", "factory/test_", "factory/testdata/", "factory/checks/break.sh", "factory/checks/owner_scen.sh", "factory/checks/resume_scen.sh", "install.sh", "tools/"],
- "words": ["README.md", "INDEX.md", "talk.md", "spec-driven-development.pptx", "examples/", ".gitattributes", "LICENSE", "factory/README.md", "docs/", "research/", "templates/", "assets/", ".gitignore"]
+ "words": [".beads/", "README.md", "INDEX.md", "talk.md", "spec-driven-development.pptx", "examples/", ".gitattributes", "LICENSE", "factory/README.md", "docs/", "research/", "templates/", "assets/", ".gitignore"]
 }

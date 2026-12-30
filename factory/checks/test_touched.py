@@ -9,9 +9,10 @@ known = [*touched.T['files'], *touched.T['unchecked'], *touched.T['words']]
 assert len(known) == len(set(known)), 'a file stands in two places'
 files = subprocess.run(['git', '-C', touched.TOP, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], capture_output=True, text=True, check=True).stdout.split('\0')[:-1]
 assert not (lost := [f for f in files if touched.sets(f) is None]), f'add to touched.json: {lost}'
-for x in known: assert any(f.startswith(x) for f in files), f'no such file any more: {x}'
+for x in known: assert x == '.beads/' or any(f.startswith(x) for f in files), f'no such file any more: {x}'  # the task tracker lives only in the owner's folder
 assert touched.choose(['factory/new.py', 'README.md'])[0] == ['all']  # a stranger
 assert touched.choose(['README.md']) == ([], ['README.md: nothing to run'])
+assert touched.sets('.beads/issues.jsonl') == []
 assert touched.choose(['factory/setup.sh']) == ([], ['factory/setup.sh: NO SET CHECKS IT'])  # said aloud, not passed over
 assert touched.sets('shapito/help.go') == ['go'] and 'spec' in touched.sets('shapito/main.go')  # the longest beginning wins
 # a scenario that names a file of the factory must be asked for by that file, by one of the sets it is cut into
