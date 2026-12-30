@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import select
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -679,6 +681,24 @@ open('.sdd/journal.jsonl', 'a').write('RECONCILED\\n')
                 self.assertIn('STOP', done.stdout)
                 self.assertEqual(self.git(self.project, 'log', '-1', '--format=%s', '--name-only').split('\n'),
                                  ['Reconcile document passports', '', '.sdd/journal.jsonl', f'.sdd/objects/{number}'])
+
+    def test_command_that_reads_its_input_does_not_take_the_next_request(self):
+        stage = self.home / 'stage'
+        stage.write_text('#!/bin/sh\ncat\n')
+        stage.chmod(0o755)
+        bench = subprocess.Popen([sys.executable, FACTORY / 'guest/mcp.py', 'run,stage'], text=True, bufsize=1,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True,
+                                 env={**self.env, 'PATH': f"{self.home}:{os.environ['PATH']}"})
+        self.addCleanup(bench.stdout.close)
+        self.addCleanup(bench.stdin.close)
+        self.addCleanup(bench.wait)
+        self.addCleanup(os.killpg, bench.pid, signal.SIGKILL)
+        for number, (tool, arguments) in enumerate((('run', {'command': 'cat; true'}), ('stage', {'name': 'tests'}),
+                                                    ('run', {'command': 'echo next'}))):
+            bench.stdin.write(json.dumps({'id': number, 'method': 'tools/call',
+                                          'params': {'name': tool, 'arguments': arguments}}) + '\n')
+            self.assertTrue(select.select([bench.stdout], [], [], 10)[0], f'{tool} waits for input')
+            self.assertEqual(json.loads(bench.stdout.readline())['id'], number)
 
 
 if __name__ == '__main__':
