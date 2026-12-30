@@ -2,8 +2,7 @@ default_mock: {}
 cases:
   - name: the light way is enough
     mocks:
-      owner: {precondition: met}
-      light: {results: [{condition: met}]}
+      light: {precondition: met, results: [{condition: met}]}
       rounds: {precondition: not_met, results: [{condition: met}]}
     expect:
       status: succeeded
@@ -15,8 +14,7 @@ cases:
         deliver: succeeded
   - name: three failures call the acceptor
     mocks:
-      owner: {precondition: met}
-      light: {results: [{condition: not_met}]}
+      light: {precondition: met, results: [{condition: not_met}]}
       rounds: {precondition: met, results: [{condition: met}]}
     expect:
       status: succeeded
@@ -26,8 +24,7 @@ cases:
         deliver: succeeded
   - name: the acceptor does not help either and there is nothing to show
     mocks:
-      owner: {precondition: met}
-      light: {results: [{condition: not_met}]}
+      light: {precondition: met, results: [{condition: not_met}]}
       rounds: {precondition: met, results: [{condition: not_met}]}
       gate: {exit_code: 1}
     expect:
@@ -39,8 +36,7 @@ cases:
         deliver: {status: aborted, attempts: 0}
   - name: the gate refuses
     mocks:
-      owner: {precondition: met}
-      light: {results: [{condition: met}]}
+      light: {precondition: met, results: [{condition: met}]}
       rounds: {precondition: not_met, results: [{condition: met}]}
       gate: {exit_code: 1}
     expect:
@@ -48,3 +44,14 @@ cases:
       steps:
         owner: {status: aborted, attempts: 0}
         deliver: {status: aborted, attempts: 0}
+  - name: after the acceptor was needed the light way is not taken again
+    mocks:
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        light: skipped
+        rounds: {status: succeeded, attempts: 1}
+        owner: succeeded
+        deliver: succeeded

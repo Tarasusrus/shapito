@@ -36,10 +36,10 @@ def remarks(run):
     R = place.RUNS / run
     paths = [R / 'remarks.jsonl']
     paths.extend(sorted(place.RUNS.glob(run + '-t*/remarks.jsonl')))
-    if (R / 'review-limit').exists():
+    if (R / 'review-limit').exists() or (R / 'owner-decides').exists():
         older(run)
         if (R / 'delivered').exists():
-            print('Предел приёмок исчерпан. Проверенная версия сохранена в локальной ветке с открытыми замечаниями.')
+            print('Предел приёмок исчерпан. Проверенная версия сохранена в локальной ветке' + (' с открытыми замечаниями.' if any(review.rows(R / 'remarks.jsonl')) else '.'))
         else:
             print('Предел приёмок исчерпан. Сохранение проверенной версии ещё не завершено.')
     for path in paths:
@@ -51,12 +51,15 @@ def told(run):
     e = events(run); R = place.RUNS / run
     last = lambda *who: next((x for x in reversed(e) if x['role'] in who and x['event'] == 'end' and x['outcome'] in ('done', 'old-tests') and x.get('text')), {})  # a refused try is not what is shown
     d = subprocess.run(['git', '-C', R / 'project', 'diff', '--stat', (R / 'base').read_text(), 'HEAD'], capture_output=True, text=True).stdout.strip().split('\n')
-    print('\nЧто изменилось:\n' + '\n'.join(d[-12:])); print('\nИсполнитель пишет:\n' + last('coder', 'coder-codex').get('text', 'ничего')[:900])
+    mine = next((x for x in reversed(e) if x['role'] in ('coder', 'coder-codex') and x.get('text') and x.get('version') and not git('-C', R / 'project', 'merge-base', '--is-ancestor', x['version'], 'HEAD').returncode), {}) or last('coder', 'coder-codex')
+    print('\nЧто изменилось:\n' + '\n'.join(d[-12:])); print('\nИсполнитель пишет:\n' + mine.get('text', 'ничего')[:900]); aside(run)
     v = json.loads((R / 'verdict').read_text())['version']; a = last('acceptor', 'acceptor-claude'); a = a if a and v.startswith(a['version']) else {}  # what it said about another version is not about this one
     if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + (a.get('owner') or a.get('text', ''))[:1500])
     else: print('\nПроверил другой агент:\n' + (a.get('owner') or a['text'])[:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
     older(run)
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
+def aside(run):
+    if (place.RUNS / run / 'set-aside').exists(): print('\nПоследняя правка не удалась. Показываю версию до неё, её видел второй агент.')
 def paper(run):
     """The goal is shown whole: it is one page. Of the requirements, what they promise in short and where to read them."""
     R = place.RUNS / run; D = R / 'project' / papers.folder(R / 'project', run); e = events(run)
@@ -73,7 +76,7 @@ def part(run):
         doubt = '\n\nВторой агент возражал против устройства:\n' + (j.get('owner') or j.get('text', ''))[:900] + '\nЧто с этим будет: ' + p.data('tasks').get('settled', 'не сказано') if (R / 'notes-acceptor-design.md').exists() else ''
         print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + (('\n\nВ этой части ещё не будет:\n' + '\n'.join('- ' + y for y in later)) if later else '') + doubt + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
-    print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L))
+    print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L)); aside(run)
     print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + (last.get('owner') or last.get('text', ''))[:1500]))
     older(run)
     al = [y for f in place.RUNS.glob(run + '*/journal.jsonl') if f.parent.name == run or f.parent.name.startswith(run + '-t') for y in map(json.loads, open(f))]; u = [y.get('usage') or {} for y in al if y['event'] == 'end']
@@ -155,7 +158,7 @@ while True:
         if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
-        if not (R / 'review-limit').exists(): older(run)
+        if not any((R / f).exists() for f in ('review-limit', 'owner-decides')): older(run)
         remarks(run)
         if (R / 'owner-review-hold').exists():
             sys.exit('Твой отказ сохранён. Дальнейшие правки можно начать отдельной задачей.')
@@ -163,16 +166,21 @@ while True:
         ledger = review.history(R) if capped else []
         if capped and not ledger and not (R / 'verdict').exists():
             sys.exit('Предел приёмок исчерпан. Проверяющий не вернул решения для сохранения версии.')
+        idle = [p for p in (R, *sorted(place.RUNS.glob(run + '-t*'))) if p.is_dir() and review.stuck(p)]
+        if idle: print('Второй агент несколько раз подряд не смог проверить работу. Без твоего ответа новых попыток не будет.')
         if not yes(ask('Ответь «да», чтобы продолжить с места остановки.')): sys.exit(1)
+        for p in idle:
+            with open(p / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner', 'event': 'review-again'}) + '\n')
         print('Продолжаю.', flush=True); stuck = R / 'nothing-to-show'; again = ['--step', (stuck.read_text().strip() if stuck.exists() else '') or ('light' if dag == 'path-light' else 'goalrounds' if spec and not (R / 'goal-agreed').exists() else 'rounds'), '--downstream'] if stuck.exists() else []; stuck.unlink(missing_ok=True)
         if capped: again = ['--step', 'gate', '--downstream']
         if story and s == 'unknown' and not (R / 'begun').exists() and not any(x['event'] == 'start' for x in events(run)): plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
         if s == 'unknown': sys.exit(f'Запись о ходе этой работы потеряна, продолжить её нельзя. Сделанное цело: {R / "project"}')
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
     how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
+    say = 'взять как есть, или напиши, что исправить: будет ещё одна правка и ещё одна проверка' if not spec and review.exhausted(R) else f'принять{how}, или напиши, что не так'
     if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
-    elif story: part(run); a = ask('\nНачинать? Ответь «да» или скажи, что не так.' if step == 'begin' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
-    else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
+    elif story: part(run); a = ask('\nНачинать? Ответь «да» или скажи, что не так.' if step == 'begin' else f'\nОтветь «да», чтобы {say}.')
+    else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы {say}.')
     if not a: continue
     was = len(events(run)); eng = subprocess.Popen(['dagu', 'scheduler'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

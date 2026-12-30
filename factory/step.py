@@ -38,8 +38,12 @@ completed, repairs = 0, 0
 if code_review or role == 'coder':
     review_lock = review.lock(R)
     completed, repairs = review.counts(R)
-    if completed >= review.MAX_REVIEWS or role == 'coder' and repairs >= review.MAX_REVIEWS - 1:
+    if role == 'coder' and review.pending(R):
+        print(json.dumps({'outcome': 'done', 'why': 'the last work still waits for its check or review'})); sys.exit()  # they broke, not the work
+    if completed >= review.caps(R)[0] or role == 'coder' and review.exhausted(R):
         end(0, 'review-limit', why='the code review budget is exhausted')
+    if code_review and review.stuck(R):
+        end(2, 'refused', why='the reviewer broke several times in a row, the owner has to say whether to try again')
     previous = review.history(R)
     if code_review and previous:
         pending = review.describe(review.blockers(previous[-1]))
@@ -158,6 +162,8 @@ if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refuse
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
 if not (keep / 'end.json').exists() and r.get('plans') and sec >= r['minutes'] * 60:  # it would hang again: the analyst must write another
     why = f"`{check}` did not end in {r['minutes']} minutes. Write a command that ends by itself."; judge('reject', why); end(5, 'check-failed', why=why, sec=sec)
+if not (keep / 'end.json').exists() and role in ('check', 'check-alone') and sec >= r['minutes'] * 60:  # the same work would hang again
+    why = f"`{check}` did not end in {r['minutes']} minutes."; judge('reject', why); end(5, 'check-failed', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), why=why, sec=sec)
 if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why=f"the {r['minutes']} minutes were not enough" if sec >= r['minutes'] * 60 else 'the sandbox stopped before the agent finished')
 E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
 head = git('rev-parse', 'HEAD').stdout.strip()

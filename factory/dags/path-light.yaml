@@ -19,6 +19,8 @@ steps:
     output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
   - id: light
     depends: [said]
+    preconditions: [{condition: "test ! -s @HOME@/runs/${RUN}/reviews.jsonl"}]  # once the acceptor was needed, it stays
+    continue_on: {skipped: true}
     action: dag.run
     with: {dag: round-light, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${BACK}"}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
@@ -34,8 +36,6 @@ steps:
     run: python3 merge.py ${RUN} gate
   - id: owner
     depends: [gate]
-    preconditions: [{condition: "test ! -f @HOME@/runs/${RUN}/review-limit"}]
-    continue_on: {skipped: true}
     action: human.task
     with:
       prompt: "Accept the result?"

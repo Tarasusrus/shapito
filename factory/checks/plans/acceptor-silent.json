@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "stage tests"
+  }
+ },
+ {
+  "say": "I could not decide on a form for my answer."
+ }
+]

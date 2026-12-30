@@ -7,6 +7,7 @@ import tempfile
 
 ROLES = {'acceptor', 'acceptor-claude'}
 MAX_REVIEWS = 3
+MAX_BROKEN = 3  # launches of a reviewer or a check in a row without an answer
 ORIGINS = {'introduced', 'exposed', 'existing', 'unknown'}
 
 
@@ -24,21 +25,85 @@ def history(run):
     return list(rows(run / 'reviews.jsonl'))
 
 
+def journal_of(run):
+    return list(rows(run / 'journal.jsonl'))
+
+
 def counts(run):
-    reviews = history(run)
-    events = list(rows(run / 'journal.jsonl'))
+    """Reviews that gave an answer and repairs that gave a result. A launch that broke is neither."""
+    events = journal_of(run)
     legacy = sum(e.get('role') in ROLES and e.get('event') == 'end'
                  and e.get('outcome') == 'done' and bool(e.get('version'))
                  and not e.get('review_round') for e in events)
-    launches = sum(e.get('role') in ROLES and e.get('event') == 'start' for e in events)
-    repairs = sum(e.get('role') == 'coder' and e.get('event') == 'start'
-                  and bool(e.get('repair')) for e in events)
-    return max(launches, len(reviews) + legacy), repairs
+    repairs, open_repair = 0, False
+    for e in events:
+        if e.get('role') != 'coder':
+            continue
+        if e.get('event') == 'start':
+            open_repair = bool(e.get('repair'))
+        elif e.get('event') == 'end':
+            repairs += open_repair and e.get('outcome') in RESULTS
+            open_repair = False
+    return len(history(run)) + legacy, repairs
+
+
+def caps(run):
+    """How many reviews and repairs this work may have. Words of the owner at the limit add one of each."""
+    granted = [e['review_caps'] for e in journal_of(run) if e.get('review_caps')]
+    return (granted[-1]['reviews'], granted[-1]['repairs']) if granted else (MAX_REVIEWS, MAX_REVIEWS - 1)
+
+
+RESULTS = ('done', 'refused-result', 'old-tests')  # how a try of the coder ends when it gave something
+
+
+def pending(run):
+    """Whether the last work of the coder still waits for its check or its review: whoever broke, it was not the work."""
+    waits, silent = False, 0
+    for e in journal_of(run):
+        role, kind, outcome = e.get('role'), e.get('event'), e.get('outcome')
+        if kind == 'returned' or role in ROLES and kind == 'end' and outcome == 'done':
+            waits = False
+        elif role == 'coder' and kind == 'start':
+            waits = False
+        elif role == 'coder' and kind == 'end' and outcome != 'review-limit':
+            waits, silent = outcome in ('done', 'old-tests'), 0
+        elif role in ('check', 'check-alone') and kind == 'end' and outcome in ('broke', 'refused'):
+            silent += 1
+            waits = waits and silent < MAX_BROKEN  # a check that never answers: it may be the work after all
+        elif role in ('check', 'check-alone') and kind == 'end':
+            waits = role == 'check' and outcome == 'done'
+    return waits
+
+
+def unreviewed(run):
+    """Whether the coder gave something after the last answer of a reviewer."""
+    given = False
+    for e in journal_of(run):
+        if e.get('event') == 'end' and e.get('outcome') in RESULTS:
+            if e.get('role') in ROLES:
+                given = False
+            elif e.get('role') == 'coder':
+                given = True
+    return given
+
+
+def stuck(run):
+    """The reviewer broke too often in a row. Only a yes of the owner starts it again."""
+    broken = 0
+    for e in journal_of(run):
+        if e.get('role') in ROLES and e.get('event') == 'start':
+            broken += 1
+        elif e.get('role') in ROLES and e.get('event') == 'end' and e.get('outcome') == 'done' \
+                or e.get('event') == 'review-again':
+            broken = 0
+    return broken >= MAX_BROKEN
 
 
 def exhausted(run):
     reviews, repairs = counts(run)
-    return reviews >= MAX_REVIEWS or repairs >= MAX_REVIEWS - 1
+    most, most_repairs = caps(run)
+    # A repair still gets the check and the review it was made for.
+    return reviews >= most or 0 < most_repairs <= repairs and not pending(run)
 
 
 def lock(run):

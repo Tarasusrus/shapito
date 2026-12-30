@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Gate and deliver the checked version to a local branch.
-At the review limit, a checked version is saved with its open findings if it was rejected
-or if it is a task and it stayed unclear whether a critical defect is new:
-the review of the whole part looks at it again. Elsewhere the owner decides."""
+At the review limit the version is the last one the reviewer saw. A task saves it by itself,
+with its open findings: the review of the whole part looks at it again. Elsewhere the owner decides."""
 import json, pathlib, subprocess, sys, tempfile, time, place, review
 R = place.RUNS / sys.argv[1]; mode = sys.argv[2]
 v = json.loads((R / 'verdict').read_text()) if (R / 'verdict').exists() else None
@@ -15,25 +14,24 @@ def judged():
 path = json.loads((R / 'order.json').read_text())['order'].get('path') if (R / 'order.json').exists() else ''
 head = h
 ledger = review.history(R)
-checkpoint = R / 'review-limit'
+by_itself = path == 'task'
+checkpoint = R / ('review-limit' if by_itself else 'owner-decides')
 at_limit = path != 'spec' and review.exhausted(R)
-if at_limit and (R / 'owner-review-hold').exists():
+if at_limit and (R / 'owner-review-hold').exists():  # written by versions before 0.3.2
     sys.exit('the owner returned this version after the review budget was spent')
 limited = False
-if at_limit and ledger and (ledger[-1]['verdict'] == 'reject' or path == 'task' and review.unclear(ledger[-1])):
-    # The latest repair may have failed its tests. Keep it in the run and
-    # select the candidate the acceptor actually checked.
-    candidate = ledger[-1]['version']
-    ancestor = subprocess.run(['git', '-C', R / 'project', 'merge-base', '--is-ancestor', candidate, h]).returncode == 0
+if at_limit and ledger and (not by_itself or ledger[-1]['verdict'] != 'accept'):
+    # The latest repair may have failed its tests: the candidate is what the reviewer saw.
+    seen = {'verdict': ledger[-1]['verdict'], 'version': ledger[-1]['version']}
+    ancestor = subprocess.run(['git', '-C', R / 'project', 'merge-base', '--is-ancestor', seen['version'], h]).returncode == 0
     if ancestor:
-        h = candidate
-        v = {'verdict': ledger[-1]['verdict'], 'version': h}
-        limited = True
+        limited = seen['verdict'] != 'accept' or v != seen
+        h, v = seen['version'], seen
 elif at_limit and not ledger and v == {'verdict': 'reject', 'version': h}:
     # Older runs only saved the last verdict and their role receipts.
     limited = judged()
 if v is None:
-    sys.exit('nobody has judged this version')
+    (R / 'nothing-to-show').write_text(''); sys.exit('nobody has judged this version')
 if not limited and (v['version'] != h or v['verdict'] != 'accept' and (path == 'task' or not judged())):
     (R / 'nothing-to-show').write_text(''); sys.exit(f'not accepted: {v}, now {h[:7]}')
 def verify_passports(project):
@@ -55,6 +53,19 @@ if mode == 'gate':
                 verify_passports(candidate)
             finally:
                 subprocess.run([*cmd, 'remove', '--force', candidate], check=True)
+    (R / 'set-aside').unlink(missing_ok=True)
+    if not by_itself:
+        (R / 'review-limit').unlink(missing_ok=True)  # an older version left it, its process would not ask the owner
+    if at_limit and ledger and not by_itself:
+        # The owner looks at the project, and a repair they ask for goes on from what they saw.
+        git = lambda *a: subprocess.run(['git', '-C', R / 'project', '-c', 'core.hooksPath=/dev/null', *a], check=True, capture_output=True)
+        if h != head:
+            git('update-ref', f'refs/attempts/{head}', head)
+        git('reset', '-q', '--hard', h)
+        (R / 'verdict').write_text(json.dumps(v))  # after the project: a gate that was cut off starts over
+        head = h
+        if review.unreviewed(R):
+            (R / 'set-aside').write_text(head)  # the owner is told that the last repair did not work
     (R / 'approved-version').write_text(h)
     (R / 'approved-head').write_text(head)
     if limited:
@@ -70,8 +81,8 @@ if (R / 'approved-version').read_text() != h or (R / 'approved-head').exists() a
     sys.exit('changed after the gate')
 if v['verdict'] != 'accept':
     with open(R / 'journal.jsonl', 'a') as f:
-        f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito' if limited else 'owner',
-                            'event': 'review-limit' if limited else 'took-against',
+        f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito' if by_itself else 'owner',
+                            'event': 'review-limit' if by_itself else 'took-against',
                             'verdict': v['verdict'], 'version': h[:7]}) + '\n')
 if not (R / 'project-path').exists():  # the checks have no project of the owner
     if not (R / 'delivered').exists():

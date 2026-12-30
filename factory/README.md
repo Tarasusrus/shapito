@@ -77,6 +77,20 @@ looks old there. The review of the whole part gets these findings and checks
 them against the version before the part. The origin is the judgment of a model;
 the factory only checks that the evidence is there.
 
+### When the reviews run out
+
+A review is an answer of the acceptor and a repair is a result of the coder; a
+launch that broke is neither. When a work has used up its reviews, nothing is
+saved until the owner answers. They see the last version the acceptor saw; a
+later attempt that failed stays under `refs/attempts` in the copy of the
+project. Their yes takes that version with its open findings. Their words buy
+one repair and one review, written to the journal as `review_caps`. A task of a
+part does not ask: its findings go to the review of the whole part.
+
+An acceptor that broke three times in a row is not started again until the
+owner says so. The version it could not judge waits for it, the coder does not
+do the work again.
+
 ### Prompt passports
 
 The package journal in `.sdd` registers the version of each reusable model

@@ -2,7 +2,6 @@ default_mock: {}
 cases:
   - name: cut, designed, built, accepted at once
     mocks:
-      owner: {precondition: met}
       stories: {precondition: met, results: [{condition: met}]}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
@@ -21,7 +20,6 @@ cases:
         handler_on.wait: succeeded
   - name: a later part is not cut again
     mocks:
-      owner: {precondition: met}
       stories: {precondition: not_met, results: [{condition: met}]}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
@@ -35,7 +33,6 @@ cases:
         deliver: succeeded
   - name: the design is judged twice at most, then goes on
     mocks:
-      owner: {precondition: met}
       stories: {precondition: not_met, results: [{condition: met}]}
       designrounds: {results: [{condition: not_met}]}
       taskrounds: {results: [{condition: met}]}
@@ -48,7 +45,6 @@ cases:
         deliver: succeeded
   - name: no plan, nothing to begin
     mocks:
-      owner: {precondition: met}
       stories: {precondition: not_met, results: [{condition: met}]}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: not_met}]}
@@ -64,7 +60,6 @@ cases:
         handler_on.failure: succeeded
   - name: a task that stops stops the part
     mocks:
-      owner: {precondition: met}
       stories: {precondition: not_met, results: [{condition: met}]}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
@@ -79,7 +74,6 @@ cases:
         deliver: {status: aborted, attempts: 0}
   - name: the whole does not pass its check, it is corrected
     mocks:
-      owner: {precondition: met}
       stories: {precondition: not_met, results: [{condition: met}]}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}

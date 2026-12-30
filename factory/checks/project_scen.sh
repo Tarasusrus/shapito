@@ -4,7 +4,7 @@
 is(){ [ "$2" = "$3" ] && echo "ok   $1" || { echo "WRONG $1: got «$2», must be «$3»"; bad=1; }; }
 new(){ mkdir -p $t/$1; cd $t/$1; git init -q; git config user.name Owner; git config user.email o@o; cp $C/projects/project-ok/*.py .; [ -z "$2" ] || echo "$2" > test_calc.py; echo secret > $t/secret; ln -s $t/secret out; git add -A; git commit -qm start; echo '# mine' >> calc.py; echo note > note.txt; echo staged > s.txt; git add s.txt; cd "$H"; }
 shot(){ (cd $t/$1; git status --porcelain=v2 --branch; git diff; git diff --cached; git log --all --format=%H; cat calc.py note.txt) | shasum; }
-run(){ mkdir -p runs/$p$1; printf '%s\n' $2 > runs/$p$1/plans-coder; echo ${4:-acceptor-accept} > runs/$p$1/plans-acceptor; echo architect > runs/$p$1/plans-planner; printf %s "$t/${1%-1}" > runs/$p$1/project-path
+run(){ mkdir -p runs/$p$1; printf '%s\n' $2 > runs/$p$1/plans-coder; printf '%s\n' ${4:-acceptor-accept} > runs/$p$1/plans-acceptor; echo architect > runs/$p$1/plans-planner; printf %s "$t/${1%-1}" > runs/$p$1/project-path
  python3 -c "import json;json.dump({'say':'Сложение станет верным.','order':{'path':'${3:-light}','task':'x','check':'python3 test_calc.py && ! cat out 2> /dev/null'${5:+,$5}}},open('runs/$p$1/order.json','w'))"
  dagu start --run-id=$p$1 path-${3:-light} -- RUN=$p$1 "BASE=$t/${1%-1}" "TASK=write add" > runs/$p$1.log 2>&1; }
 taken(){ new a; was=$(shot a); run a coder-good; is "nothing in the project before the yes" "$(shot a)" "$was"
@@ -27,16 +27,23 @@ A
  git -C $t/m config user.useConfigOnly true; git -C $t/m config --unset user.email; is "git does not know the owner: said before the work" "$(cd $t/m; HOME=$t python3 "$F/ask.py" < /dev/null 2>&1 | cut -c1-12)" "Git не знает"
  is "no agent was started" "$(grep -c '"coder", "event": "start"' runs/${p}d-1/journal.jsonl)" 0; is "nothing appeared then" "$(shot d)" "$was"; }
 against(){ new f; was=$(shot f); run f coder-good normal acceptor-reject
- python3 "$F/ask.py" ${p}f < /dev/null > $t/f.out 2>&1; is "the checkpoint and review journal are shown" "$? $(grep -c 'Предел приёмок' $t/f.out) $(grep -c 'remarks.jsonl' $t/f.out)" "0 1 1"
- is "three reviews retain the rejection and create a local branch" "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}f/journal.jsonl) $("$F/verdict.sh" ${p}f) $(git -C $t/f branch --list 'shapito/*' | wc -l | tr -d ' ')" "3 reject 1"
+ f(){ printf "$1" | python3 "$F/ask.py" ${p}f >> $t/f.out 2>&1; echo $?; }; seen(){ echo "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}f/journal.jsonl) $(grep -c '"role": "coder", "event": "start"' runs/${p}f/journal.jsonl) $(git -C $t/f branch --list 'shapito/*' | wc -l | tr -d ' ')"; }
+ is "at the limit the owner is asked and nothing is saved without an answer" "$(f '') $(grep -c 'взять как есть' $t/f.out) $(grep -c 'НЕ принял' $t/f.out) $(seen)" "1 1 1 3 3 0"
+ is "their words buy one repair and one review" "$(f 'OWNER-WORDS-43\n') $(grep -l OWNER-WORDS-43 runs/${p}f/*-coder/brief.md | wc -l | tr -d ' ') $(seen)" "1 1 4 4 0"
+ is "a yes saves the version with its open findings, the rejection stays" "$(f 'да\n') $(seen) $("$F/verdict.sh" ${p}f) $(grep -c 'remarks.jsonl' $t/f.out)" "0 4 4 1 reject 1"
  git -C $t/f update-ref -d refs/heads/shapito/${p}f; is "the owner's worktree, index and branch stay intact" "$(shot f)" "$was"; }
 killed(){ new g; mkdir -p runs/${p}g; run g "slow-coder coder-good" & for i in $(seq 60); do grep -qs '"coder", "event": "start"' runs/${p}g/journal.jsonl && break; sleep .5; done; sleep 2; pkill -9 -f "run-id=${p}g"; wait 2> /dev/null; pkill -9 -f "shpt-${p}g-"; was=$(shot g)
  python3 "$F/ask.py" ${p}g < /dev/null > $t/g.out 2>&1; is "killed in the middle: said so" "$? $(grep -c остановилась $t/g.out) $(shot g)" "1 1 $was"
  printf 'да\nда\n' | python3 "$F/ask.py" ${p}g >> $t/g.out 2>&1; is "and goes on to the end" "$? $(git -C $t/g branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"; }
 stuck(){ new l; run l "coder-bad coder-bad coder-bad coder-good" normal; printf 'да\nда\n' | python3 "$F/ask.py" ${p}l > $t/l.out 2>&1; is "three rounds gave nothing, three more after a yes" "$? $(grep -c остановилась $t/l.out) $(git -C $t/l branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1 1"; }
+silent(){ new n; run n coder-good normal "$(printf 'acceptor-silent\nacceptor-silent\nacceptor-silent\nacceptor-accept')"; n(){ echo "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}n/journal.jsonl) $(grep -c '"role": "coder", "event": "start"' runs/${p}n/journal.jsonl)"; }
+ is "a reviewer that broke three times is not started again without a yes" "$(printf '' | python3 "$F/ask.py" ${p}n > $t/n.out 2>&1; echo $?) $(grep -c 'не смог проверить' $t/n.out) $(n)" "1 1 3 1"
+ is "after a yes the same version is reviewed, the work is not done again" "$(printf 'да\nда\n' | python3 "$F/ask.py" ${p}n >> $t/n.out 2>&1; echo $?) $(n)" "0 4 1"; }
+heavier(){ new o; run o "coder-bad coder-bad coder-bad coder-good" light; o(){ grep -c '"role": "acceptor", "event": "start"' runs/${p}o/journal.jsonl; }; was=$(o)
+ is "a light work that needed the reviewer keeps it after the owner's words" "$was $(printf 'WORDS\nда\n' | python3 "$F/ask.py" ${p}o > $t/o.out 2>&1; echo $?) $(o)" "1 0 2"; }
 two(){ new h; run h coder-good & sleep 1; ln -s h $t/i; run i coder-good & wait
  for x in h i; do printf 'да\n' | python3 "$F/ask.py" $p$x > $t/$x.out 2>&1 & done; wait; is "two works in one project at once" "$(git -C $t/h branch --list 'shapito/*' | wc -l | tr -d ' ')" 2; }
 login(){ new k; mkdir -p $t/no $t/codex; printf '#!/bin/sh\nexit 44\n' > $t/no/security; printf '#!/bin/sh\nexit 0\n' > $t/no/yes; chmod +x $t/no/*; mkdir $t/yes; mv $t/no/yes $t/yes/security
  k(){ (cd $t/k; PATH=$t/$1:$PATH SHPT_CODEX_HOME=$t/codex python3 "$F/ask.py" < /dev/null 2>&1); }; is "no login in Claude: said at once" "$(k no)" "Нет входа в Claude для Shapito: некому работать. Сделай его: shapito login"
  is "no login in Codex: nobody is put in its place" "$(k yes)" "Нет входа в Codex для Shapito: некому проверять чужую работу. Сделай его: shapito login"; }
-set -- ${2:-taken back left red against killed stuck two login}; for x; do $x; done; [ -z "$bad" ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; }; exit ${bad:-0}
+set -- ${2:-taken back left red against killed stuck silent heavier two login}; for x; do $x; done; [ -z "$bad" ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; }; exit ${bad:-0}

@@ -31,8 +31,6 @@ steps:
     run: python3 merge.py ${RUN} gate
   - id: owner
     depends: [gate]
-    preconditions: [{condition: "test ! -f @HOME@/runs/${RUN}/review-limit"}]
-    continue_on: {skipped: true}
     action: human.task
     with:
       prompt: "Accept the result?"

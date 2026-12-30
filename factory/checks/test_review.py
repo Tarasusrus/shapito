@@ -77,6 +77,26 @@ class ReviewTests(unittest.TestCase):
         self.verdict(version, verdict)
         return entry
 
+    def repair(self, number, outcome='done'):
+        return dict(role='coder', event='start', repair=number, granted=['Bash']), dict(role='coder', event='end', outcome=outcome)
+
+    def path(self, name):
+        (self.run_dir / 'order.json').write_text(json.dumps({'order': {'path': name, 'task': 'x'}}))
+
+    def journal(self, *events):
+        with (self.run_dir / 'journal.jsonl').open('a') as stream:
+            stream.writelines(json.dumps(event) + '\n' for event in events)
+
+    def say(self, why, number=1):
+        self.env['DAG_PUSHBACK'] = json.dumps({'iteration': number, 'at': 'now', 'inputs': {'why': why}})
+        done = self.script('said.py')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def code(self):
+        return subprocess.run(['bash', FACTORY / 'verdict.sh', 'sample', 'code'],
+                              env=self.env, capture_output=True, text=True).stdout.strip()
+
     def test_journal_defers_noncritical_and_keeps_stable_ids(self):
         minor = [finding(str(i), 'minor') for i in range(298)]
         a, b = finding('A', 'critical'), finding('B', 'critical')
@@ -126,8 +146,7 @@ class ReviewTests(unittest.TestCase):
         broken = self.version('failed tests')
         (self.run_dir / 'verdict').unlink()
         review.write_rows(self.run_dir / 'journal.jsonl', [
-            dict(role='coder', event='start', repair=1),
-            dict(role='coder', event='start', repair=2),
+            *self.repair(1), *self.repair(2), dict(role='check', event='end', outcome='check-failed'),
         ])
         gate = self.script('merge.py', 'gate')
         self.assertEqual(gate.returncode, 0, gate.stderr)
@@ -151,37 +170,192 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(review.counts(self.run_dir), (2, 0))
         self.assertFalse(review.exhausted(self.run_dir))
 
-    def test_failed_model_calls_still_use_the_review_budget(self):
-        self.checkout()
-        review.write_rows(self.run_dir / 'journal.jsonl', [
-            dict(role='acceptor', event='start', run=f'review-{i}') for i in range(3)
-        ])
-        retry = self.script('step.py', 'acceptor', 'Do not call a fourth model')
-        self.assertEqual(json.loads(retry.stdout)['outcome'], 'review-limit')
-        self.assertEqual(review.counts(self.run_dir), (3, 0))
-        self.assertFalse((self.run_dir / 'delivered').exists())
+    def test_broken_launches_are_neither_reviews_nor_repairs(self):
+        self.journal(dict(role='acceptor', event='start'), dict(role='acceptor', event='end', outcome='broke'),
+                     *self.repair(1, 'broke'), *self.repair(1, 'asks'), dict(role='coder', event='start', repair=1))
+        self.assertEqual(review.counts(self.run_dir), (0, 0))
+        self.journal(*self.repair(1, 'refused-result'))
+        self.assertEqual(review.counts(self.run_dir), (0, 1))
 
-    def test_undecided_at_the_limit_is_not_auto_delivered(self):
+    def test_reviewer_that_keeps_breaking_waits_for_the_owner(self):
+        self.checkout()
+        version = self.version('checked')
+        self.verdict(version, 'reject')
+        broken = dict(role='acceptor', event='start'), dict(role='acceptor', event='end', outcome='broke')
+        self.journal(*broken, *broken)
+        self.assertEqual(self.code(), 'reject')
+        self.journal(*broken)
+        self.assertEqual(self.code(), 'stuck')
+        fourth = self.script('step.py', 'acceptor', 'Do not call a fourth model')
+        self.assertEqual(fourth.returncode, 2)
+        self.assertIn('several times in a row', fourth.stdout)
+        self.journal(dict(role='owner', event='review-again'))
+        self.assertFalse(review.stuck(self.run_dir))
+
+    def test_repair_that_waits_is_not_made_again_whoever_broke(self):
+        self.checkout()
+        self.record(self.version('first'), finding('F', 'critical'))
+        self.assertEqual(self.code(), 'reject')
+        self.journal(*self.repair(1), *self.repair(2, 'refused-result'))
+        self.assertTrue(review.exhausted(self.run_dir))
+        third = self.script('step.py', 'coder', 'Do not repair a third time')
+        self.assertEqual(json.loads(third.stdout)['outcome'], 'review-limit', third.stderr)
+        for steps in ([], [('check', 'broke')], [('check', 'done'), ('acceptor', 'broke')]):
+            for given in ('done', 'old-tests'):
+                with self.subTest(steps=steps, given=given):
+                    (self.run_dir / 'journal.jsonl').write_text('')
+                    (self.run_dir / 'verdict').unlink(missing_ok=True)  # a rejoin removes it
+                    self.journal(*self.repair(1), *self.repair(2, given),
+                                 *(dict(role=role, event='end', outcome=outcome) for role, outcome in steps))
+                    self.assertFalse(review.exhausted(self.run_dir))
+                    self.assertEqual(self.code(), 'reject')
+                    again = self.script('step.py', 'coder', 'Do not repair twice')
+                    self.assertEqual((again.returncode, json.loads(again.stdout)['outcome']), (0, 'done'), again.stderr)
+                    self.assertEqual(review.counts(self.run_dir), (1, 2))
+                    if ('check', 'broke') in steps:
+                        self.journal(dict(role='check', event='end', outcome='refused'))
+                        self.assertTrue(review.pending(self.run_dir))
+                        self.journal(dict(role='check', event='end', outcome='broke'))
+                        self.assertFalse(review.pending(self.run_dir))
+        self.journal(dict(role='check', event='end', outcome='check-failed'))
+        self.assertTrue(review.exhausted(self.run_dir))
+        for role in ('check-alone', 'acceptor'):
+            self.journal(dict(role='coder', event='end', outcome='done'))
+            self.assertTrue(review.pending(self.run_dir))
+            self.journal(dict(role=role, event='end', outcome='done', review_round=2))
+            self.assertFalse(review.pending(self.run_dir))
+
+    def test_work_nobody_judged_goes_back_to_its_rounds(self):
+        self.checkout()
+        self.assertNotEqual(self.script('merge.py', 'gate').returncode, 0)
+        self.assertTrue((self.run_dir / 'nothing-to-show').exists())
+
+    def test_owner_hears_of_a_repair_the_factory_refused(self):
+        for last in ('reject', 'accept', 'undecided'):
+            with self.subTest(last=last):
+                self.setUp()
+                self.spend('reject', 'reject', last)
+                self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
+                self.assertFalse((self.run_dir / 'set-aside').exists())
+                self.say('One more try')
+                self.journal(*self.repair(1, 'refused-result'))
+                gate = self.script('merge.py', 'gate')
+                self.assertEqual(gate.returncode, 0, gate.stderr)
+                self.assertTrue((self.run_dir / 'set-aside').exists())
+
+    def test_owner_is_asked_in_a_work_an_older_version_stopped(self):
+        self.spend('reject', 'reject', 'reject')
+        (self.run_dir / 'review-limit').write_text('old')
+        self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
+        self.assertFalse((self.run_dir / 'review-limit').exists())
+
+    def test_rejoined_work_keeps_the_words_of_its_author(self):
+        self.checkout()
+        self.version('before')
+        (self.project / 'result').write_text('mine')
+        patch = self.run_dir / 'waiting.patch'
+        patch.write_text(self.git(self.project, 'diff') + '\n')
+        self.git(self.project, 'checkout', '-q', '--', 'result')
+        self.journal(dict(role='coder', event='end', outcome='old-tests', text='СЛОВА'))
+        done = self.script('rejoin.py')
+        self.assertEqual(done.stdout.strip(), 'done', done.stderr)
+        self.assertEqual(review.journal_of(self.run_dir)[-1]['text'], 'СЛОВА')
+        self.assertFalse(patch.exists())
+
+    def test_gate_that_was_cut_off_still_shows_the_reviewed_version(self):
+        seen = self.spend('reject', 'reject', 'accept')
+        self.say('One more try')
+        self.verdict(self.version('failed tests'), 'reject')
+        self.journal(*self.repair(1, 'done'), dict(role='check', event='end', outcome='check-failed'))
+        lock = self.project / '.git' / 'index.lock'
+        lock.touch()
+        self.assertNotEqual(self.script('merge.py', 'gate').returncode, 0)
+        lock.unlink()
+        self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
+        self.assertEqual(self.git(self.project, 'rev-parse', 'HEAD'), seen)
+
+    def test_undecided_task_at_the_limit_goes_to_the_review_of_the_part(self):
         self.checkout()
         version = self.version('checked')
         self.record(version, finding('F', 'critical'))
         self.record(version, finding('F', 'critical'))
         self.record(version, verdict='undecided')
-        self.assertNotEqual(self.script('merge.py', 'gate').returncode, 0)
-        self.assertFalse((self.run_dir / 'review-limit').exists())
-
-    def test_owner_return_at_the_limit_stops_local_delivery(self):
-        self.checkout()
-        version = self.version('checked')
-        self.record(version, finding('F', 'critical'))
-        self.record(version, finding('F', 'critical'))
-        self.record(version, verdict='accept')
         self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
-        self.env['DAG_PUSHBACK'] = json.dumps({'iteration': 1, 'inputs': {'why': 'Do a separate fix'}})
-        self.assertEqual(self.script('said.py').returncode, 0)
+        self.assertEqual((self.run_dir / 'review-limit').read_text(), version)
+
+    def spend(self, *verdicts):
+        """Three reviews of three versions, the owner is the one to decide."""
+        self.checkout()
+        self.path('normal')
+        for number, outcome in enumerate(verdicts):
+            version = self.version(f'review {number}')
+            found = [finding('F', 'critical')] if outcome == 'reject' else []
+            self.record(version, *found, verdict=outcome, status='failed' if found else 'met')
+        return version
+
+    def test_words_of_the_owner_at_the_limit_buy_one_repair_and_one_review(self):
+        for last in ('reject', 'accept'):
+            with self.subTest(last=last):
+                self.setUp()
+                self.spend('reject', 'reject', last)
+                self.assertEqual(self.code(), 'limit')
+                self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
+                self.assertFalse((self.run_dir / 'delivered').exists())
+                self.assertEqual(self.say('Do it otherwise'), '1')
+                notes = (self.run_dir / 'notes').read_text()
+                (self.assertIn if last == 'reject' else self.assertNotIn)('Finding F', notes)
+                (self.run_dir / 'heard-return').unlink()  # cut off right after the journal
+                self.assertEqual(self.say('Do it otherwise'), '1')
+                self.assertEqual(review.caps(self.run_dir), (4, 1))
+                self.assertEqual(self.code(), 'reject')
+                self.assertFalse((self.run_dir / 'owner-review-hold').exists())
+                self.record(self.version('asked for'), verdict='accept', status='met')
+                self.assertEqual(self.code(), 'limit')
+                self.assertEqual(self.say('And this', 2), '2')
+                self.assertEqual(review.caps(self.run_dir)[0], 5)
+
+    def test_words_before_the_limit_buy_nothing(self):
+        self.spend('reject', 'accept')
+        self.say('Not that')
+        self.assertEqual(review.caps(self.run_dir), (3, 2))
+
+    def test_yes_at_the_limit_takes_the_version_the_reviewer_saw(self):
+        for last in ('reject', 'accept', 'undecided'):
+            with self.subTest(last=last):
+                self.setUp()
+                seen = self.spend('reject', 'reject', last)
+                self.say('One more try')
+                failed = self.version('failed tests')
+                self.verdict(failed, 'reject')
+                self.journal(*self.repair(1), dict(role='check', event='end', outcome='check-failed'))
+                gate = self.script('merge.py', 'gate')
+                self.assertEqual(gate.returncode, 0, gate.stderr)
+                self.assertTrue((self.run_dir / 'set-aside').exists())
+                self.assertEqual(self.git(self.project, 'rev-parse', 'HEAD'), seen)
+                self.assertEqual(json.loads((self.run_dir / 'verdict').read_text()), {'verdict': last, 'version': seen})
+                self.assertEqual(self.git(self.project, 'rev-parse', f'refs/attempts/{failed}'), failed)
+                self.assertEqual(self.script('merge.py', 'gate').returncode, 0)  # cut off and started again
+                self.assertTrue((self.run_dir / 'set-aside').exists())
+                result = self.script('merge.py', 'deliver')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.git(self.owner, 'show', 'shapito/sample:result'), 'review 2')
+                took = [e['role'] for e in review.journal_of(self.run_dir) if e['event'] == 'took-against']
+                self.assertEqual(took, [] if last == 'accept' else ['owner'])
+
+    def test_work_closed_by_an_older_version_stays_closed(self):
+        self.spend('reject', 'reject', 'accept')
+        self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
+        (self.run_dir / 'owner-review-hold').write_text('Do a separate fix')
         blocked = self.script('merge.py', 'deliver')
         self.assertIn('owner returned', blocked.stderr)
         self.assertFalse((self.run_dir / 'delivered').exists())
+
+    def test_every_path_with_an_owner_asks_them_at_the_limit(self):
+        for name in ('light', 'normal', 'strict', 'story'):
+            text = (FACTORY / f'dags/path-{name}.yaml').read_text()
+            step = text[text.index('  - id: owner\n'):text.index('  - id: deliver\n')]
+            self.assertIn('human.task', step)
+            self.assertNotIn('preconditions', step)
 
     def test_reused_id_cannot_erase_an_unrelated_remark(self):
         first = finding('F', 'minor')
@@ -262,13 +436,35 @@ class ReviewTests(unittest.TestCase):
             self.assertNotIn(hidden, shown)
 
     def shown(self):
-        # ask.py is a program: only its function is run here
+        return self.ask('def older(run):', 'def remarks(run):', "older('sample')")
+
+    def ask(self, first, after, call):
+        # ask.py is a program: only its functions are run here
         source = (FACTORY / 'ask.py').read_text()
-        body = source[source.index('def older(run):'):source.index('def remarks(run):')]
-        shown = subprocess.run([sys.executable, '-c', 'import place, review\n' + body + "older('sample')"],
+        body = source[source.index(first):source.index(after)]
+        for helper in ('def git(', 'def events(', 'def verdict(', 'def accepted('):
+            body += '\n' + next(line for line in source.splitlines() if line.startswith(helper))
+        if 'def older(' not in body:
+            body += '\ndef older(run): pass'
+        shown = subprocess.run([sys.executable, '-c', f'import json, place, review, subprocess\n{body}\n{call}'],
                                cwd=FACTORY, env={**self.env, 'PYTHONPATH': str(FACTORY)}, capture_output=True, text=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)
         return shown.stdout
+
+    def test_owner_reads_the_words_about_the_version_shown(self):
+        self.checkout()
+        made = self.version('shown')
+        kept = self.version('passports')  # the check adds a commit of its own
+        failed = self.version('failed')
+        self.git(self.project, 'reset', '-q', '--hard', kept)
+        self.verdict(kept, 'accept')
+        self.journal(*(dict(at=1, role='coder', event='end', outcome='done', version=version[:7], text=text)
+                       for version, text in ((made, 'WORDS-SHOWN'), (failed, 'WORDS-FAILED'))))
+        (self.run_dir / 'set-aside').write_text(kept)
+        shown = self.ask('def told(run):', 'def paper(run):', "told('sample')")
+        self.assertIn('WORDS-SHOWN', shown)
+        self.assertNotIn('WORDS-FAILED', shown)
+        self.assertIn('Последняя правка не удалась', shown)
 
     def test_last_word_about_a_finding_counts(self):
         self.record('one', finding('F', 'critical', 'existing', None), verdict='accept', status='met')
@@ -293,8 +489,9 @@ class ReviewTests(unittest.TestCase):
         (self.run_dir / 'order.json').write_text(json.dumps({'order': {'path': 'normal', 'task': 'x'}}))
         for _ in range(3):
             self.record(version, finding('F', 'critical', 'unknown', None), verdict='undecided', status='met')
-        self.script('merge.py', 'gate')
+        self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
         self.assertFalse((self.run_dir / 'review-limit').exists())
+        self.assertTrue((self.run_dir / 'owner-decides').exists())
 
     def test_unclear_defect_the_next_review_no_longer_sees_is_closed(self):
         self.record('one', finding('F', 'critical', 'unknown', None), finding('O', 'critical', 'existing', None),
