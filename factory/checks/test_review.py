@@ -12,16 +12,19 @@ FACTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FACTORY))
 import review
 
-
-def finding(identifier, severity):
-    return dict(id=identifier, criterion_id='AC-1', kind='defect', severity=severity,
-                title='Finding ' + identifier, impact='Observed effect.',
-                reproduction=dict(steps='Run the fixture.', expected='Expected.', actual='Other.'))
+TIMES = dict(introduced='works', exposed='unreachable', existing='fails the same way', unknown='does not start')
 
 
-def answer(*findings, verdict='reject'):
+def finding(identifier, severity, origin='introduced', criterion='AC-1'):
+    return dict(id=identifier, criterion_id=criterion, kind='defect', severity=severity, origin=origin,
+                base_result='On base: ' + TIMES[origin], title='Finding ' + identifier, impact='Observed effect.',
+                reproduction=dict(steps='Run the fixture.', expected='Expected.', actual='Other.'),
+                owner_note='Заметка ' + identifier)
+
+
+def answer(*findings, verdict='reject', status='failed'):
     return dict(verdict=verdict, receipt='test-receipt',
-                criteria=[dict(id='AC-1', status='failed', evidence='Observed effect.')],
+                criteria=[dict(id='AC-1', status=status, evidence='Observed effect.')],
                 findings=list(findings), owner='Review summary.')
 
 
@@ -66,8 +69,8 @@ class ReviewTests(unittest.TestCase):
     def verdict(self, version, outcome):
         (self.run_dir / 'verdict').write_text(json.dumps(dict(version=version, verdict=outcome)))
 
-    def record(self, version, *findings, verdict='reject'):
-        reply = answer(*findings, verdict=verdict)
+    def record(self, version, *findings, verdict='reject', status='failed'):
+        reply = answer(*findings, verdict=verdict, status=status)
         self.assertEqual(review.validate(reply), '')
         completed, _ = review.counts(self.run_dir)
         entry = review.record(self.run_dir, reply, version, 'review', completed + 1)
@@ -187,6 +190,150 @@ class ReviewTests(unittest.TestCase):
         self.record('two', another, verdict='accept')
         review.journal(self.run_dir)
         self.assertEqual(len(list(review.rows(self.run_dir / 'remarks.jsonl'))), 2)
+
+    def test_verdict_follows_origin_and_criterion(self):
+        for origin, criterion, status, right in (
+            ('introduced', None, 'met', 'reject'), ('exposed', None, 'met', 'reject'),
+            ('existing', None, 'met', 'accept undecided'), ('existing', 'AC-1', 'met', 'accept undecided'),
+            ('existing', 'AC-1', 'failed', 'reject'), ('existing', None, 'failed', 'accept undecided'),
+            ('unknown', None, 'met', 'undecided'), ('unknown', 'AC-1', 'failed', 'reject'),
+        ):
+            case = finding('F', 'critical', origin, criterion)
+            passed = [v for v in ('accept', 'reject', 'undecided')
+                      if not review.validate(answer(case, verdict=v, status=status))]
+            self.assertEqual(passed, right.split(), (origin, criterion, status))
+
+    def test_new_defect_beside_an_old_one_returns_only_the_new_one(self):
+        reply = answer(finding('OLD', 'critical', 'existing', None), finding('NEW', 'critical'))
+        self.assertEqual(review.validate(reply), '')
+        self.assertEqual([row['id'] for row in review.blockers(reply)], ['NEW'])
+
+    def test_origin_needs_its_evidence(self):
+        old = finding('F', 'critical', 'existing', None)
+        for change in (dict(origin=None), dict(origin='old'), dict(base_result=None), dict(base_result=' '),
+                       dict(owner_note=None), dict(owner_note='')):
+            self.assertTrue(review.validate(answer({**old, **change}, verdict='accept')), change)
+        self.assertTrue(review.validate(answer({k: v for k, v in old.items() if k != 'origin'}, verdict='accept')))
+        minor = {**finding('F', 'minor', 'unknown'), 'base_result': None, 'owner_note': None}
+        self.assertEqual(review.validate(answer(minor, verdict='accept')), '')
+        self.assertTrue(review.validate(answer({**minor, 'origin': None}, verdict='accept')))
+        idea = {**minor, 'kind': 'suggestion', 'severity': None, 'reproduction': None}
+        self.assertTrue(review.validate(answer(idea, verdict='accept')))
+        self.assertEqual(review.validate(answer({**idea, 'origin': None}, verdict='accept')), '')
+
+    def test_schema_asks_for_what_the_check_demands(self):
+        schema = json.loads((FACTORY / 'guest/review.schema.json').read_text())['properties']['findings']['items']
+        self.assertEqual(set(schema['required']), set(schema['properties']))
+        self.assertEqual(set(schema['required']), set(finding('F', 'critical')))
+        self.assertEqual(set(schema['properties']['origin']['enum']), review.ORIGINS | {None})
+
+    def test_old_records_without_origin_still_block(self):
+        old = {k: v for k, v in finding('F', 'critical').items() if k not in ('origin', 'base_result', 'owner_note')}
+        review.write_rows(self.run_dir / 'reviews.jsonl', [{**answer(old, status='met'), 'version': 'v', 'round': 1}])
+        entry, = review.history(self.run_dir)
+        self.assertEqual(review.blockers(entry), [old])
+        self.assertEqual(review.spared([entry]), [])
+        self.assertIn('Finding F', review.describe([old]))
+
+    def test_old_defect_is_kept_until_it_blocks(self):
+        old = finding('F', 'critical', 'existing', None)
+        self.record('one', old, verdict='accept', status='met')
+        self.record('two', verdict='accept', status='met')
+        self.assertEqual(review.spared(review.history(self.run_dir)), [old])
+        review.journal(self.run_dir)
+        self.assertEqual([row['id'] for row in review.rows(self.run_dir / 'remarks.jsonl')], ['F'])
+        self.record('three', finding('F', 'critical', 'introduced'))
+        self.assertEqual(review.spared(review.history(self.run_dir)), [])
+        review.journal(self.run_dir)
+        self.assertEqual(list(review.rows(self.run_dir / 'remarks.jsonl')), [])
+
+    def test_owner_sees_old_defects_of_the_run_and_its_tasks(self):
+        task = self.run_dir.parent / 'sample-t1-1'
+        task.mkdir()
+        entry = answer(finding('B', 'critical', 'unknown', None), verdict='undecided', status='met')
+        review.record(task, entry, 'v', 'review', 1)
+        self.assertIn('не понял, старые они или новые:\n- Заметка B\n', self.shown())
+        # the review of the whole part has the last word
+        self.record('one', finding('A', 'critical', 'existing', None), finding('N', 'critical'),
+                    finding('M', 'minor', 'existing'))
+        shown = self.shown()
+        self.assertIn('счёл старыми. Работу из-за них не возвращали:\n- Заметка A\n', shown)
+        for hidden in ('Заметка B', 'Заметка N', 'Заметка M'):
+            self.assertNotIn(hidden, shown)
+
+    def shown(self):
+        # ask.py is a program: only its function is run here
+        source = (FACTORY / 'ask.py').read_text()
+        body = source[source.index('def older(run):'):source.index('def remarks(run):')]
+        shown = subprocess.run([sys.executable, '-c', 'import place, review\n' + body + "older('sample')"],
+                               cwd=FACTORY, env={**self.env, 'PYTHONPATH': str(FACTORY)}, capture_output=True, text=True)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        return shown.stdout
+
+    def test_last_word_about_a_finding_counts(self):
+        self.record('one', finding('F', 'critical', 'existing', None), verdict='accept', status='met')
+        later = {**finding('F', 'critical', 'existing'), 'title': 'Said in other words'}
+        self.record('two', later, verdict='accept', status='met')
+        self.assertEqual(review.spared(review.history(self.run_dir)), [later])
+
+    def test_unclear_origin_at_the_limit_is_saved_with_its_finding(self):
+        self.checkout()
+        version = self.version('checked')
+        for _ in range(3):
+            self.record(version, finding('F', 'critical', 'unknown', None), verdict='undecided', status='met')
+        gate = self.script('merge.py', 'gate')
+        self.assertEqual(gate.returncode, 0, gate.stderr)
+        self.assertEqual([row['id'] for row in review.rows(self.run_dir / 'remarks.jsonl')], ['F'])
+        self.assertEqual(self.script('merge.py', 'deliver').returncode, 0)
+        self.assertEqual(self.git(self.owner, 'show', 'shapito/sample:result'), 'checked')
+
+    def test_unclear_origin_at_the_limit_is_for_the_owner_where_one_is_asked(self):
+        self.checkout()
+        version = self.version('checked')
+        (self.run_dir / 'order.json').write_text(json.dumps({'order': {'path': 'normal', 'task': 'x'}}))
+        for _ in range(3):
+            self.record(version, finding('F', 'critical', 'unknown', None), verdict='undecided', status='met')
+        self.script('merge.py', 'gate')
+        self.assertFalse((self.run_dir / 'review-limit').exists())
+
+    def test_unclear_defect_the_next_review_no_longer_sees_is_closed(self):
+        self.record('one', finding('F', 'critical', 'unknown', None), finding('O', 'critical', 'existing', None),
+                    verdict='undecided', status='met')
+        self.record('two', verdict='accept', status='met')
+        self.assertEqual([row['id'] for row in review.spared(review.history(self.run_dir))], ['O'])
+        review.journal(self.run_dir)
+        self.assertEqual([row['id'] for row in review.rows(self.run_dir / 'remarks.jsonl')], ['O'])
+
+    def test_reused_id_of_a_remark_does_not_hide_an_old_critical_defect(self):
+        old = finding('F', 'critical', 'existing', None)
+        self.record('one', old, verdict='accept', status='met')
+        self.record('two', {**finding('F', 'minor'), 'title': 'A typo'}, verdict='accept', status='met')
+        self.assertEqual(review.spared(review.history(self.run_dir)), [old])
+
+    def test_repeat_review_shows_the_door_the_words_the_owner_agreed_to(self):
+        self.checkout()
+        self.record(self.version('checked'), finding('F', 'critical'))
+        binary = self.home / 'bin' / 'shapito'
+        binary.parent.mkdir()
+        binary.write_text(f'''#!{sys.executable}
+import json, pathlib, sys
+text = pathlib.Path(sys.argv[-1]).read_text()
+print(json.dumps(dict(id='P', revision=1, body=text.split('---\\n', 2)[-1])))
+''')
+        binary.chmod(0o755)
+        # the door is replaced: it says what it was asked and lets no model start
+        code = '''
+import runpy, sys, order
+def need(run, path=None, task=None):
+    print('DOOR', repr(task))
+    raise SystemExit(9)
+order.need = need
+sys.argv = ['step.py', 'sample', 'acceptor', 'AGREED WORDS']
+runpy.run_path('step.py', run_name='__main__')
+'''
+        done = subprocess.run([sys.executable, '-c', code], cwd=FACTORY, capture_output=True, text=True,
+                              env={**self.env, 'PYTHONPATH': str(FACTORY)})
+        self.assertEqual((done.returncode, done.stdout.strip()), (9, "DOOR 'AGREED WORDS'"), done.stderr)
 
 
 if __name__ == '__main__':

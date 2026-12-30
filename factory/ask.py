@@ -24,11 +24,20 @@ def ask(q, left=None):
 def yes(a): return a.lower().rstrip('.!').strip() == 'да'
 def events(run): return [json.loads(l) for l in open(place.RUNS / run / 'journal.jsonl')]
 def dagu(*a): return subprocess.run(['dagu', *a], capture_output=True, text=True)
+def older(run):
+    """Critical defects that did not hold the work up. They are shown before the owner decides, those of single tasks too."""
+    # The review of the whole part checks again what the reviews of its tasks took for old.
+    paths = [place.RUNS / run] if review.history(place.RUNS / run) else sorted(p.parent for p in place.RUNS.glob(run + '-t*/reviews.jsonl'))
+    found = list(dict.fromkeys((f['origin'], f['owner_note']) for p in paths for f in review.spared(review.history(p))))
+    for origins, title in ((('existing',), 'Серьёзные ошибки, которые проверяющий счёл старыми. Работу из-за них не возвращали:'),
+                           (('unknown',), 'Серьёзные ошибки, о которых проверяющий не понял, старые они или новые:')):
+        if notes := [note for origin, note in found if origin in origins]: print(f'\n{title}\n' + '\n'.join('- ' + note for note in notes))
 def remarks(run):
     R = place.RUNS / run
     paths = [R / 'remarks.jsonl']
     paths.extend(sorted(place.RUNS.glob(run + '-t*/remarks.jsonl')))
     if (R / 'review-limit').exists():
+        older(run)
         if (R / 'delivered').exists():
             print('Предел приёмок исчерпан. Проверенная версия сохранена в локальной ветке с открытыми замечаниями.')
         else:
@@ -46,6 +55,7 @@ def told(run):
     v = json.loads((R / 'verdict').read_text())['version']; a = last('acceptor', 'acceptor-claude'); a = a if a and v.startswith(a['version']) else {}  # what it said about another version is not about this one
     if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + (a.get('owner') or a.get('text', ''))[:1500])
     else: print('\nПроверил другой агент:\n' + (a.get('owner') or a['text'])[:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
+    older(run)
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
 def paper(run):
     """The goal is shown whole: it is one page. Of the requirements, what they promise in short and where to read them."""
@@ -65,6 +75,7 @@ def part(run):
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
     print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L))
     print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + (last.get('owner') or last.get('text', ''))[:1500]))
+    older(run)
     al = [y for f in place.RUNS.glob(run + '*/journal.jsonl') if f.parent.name == run or f.parent.name.startswith(run + '-t') for y in map(json.loads, open(f))]; u = [y.get('usage') or {} for y in al if y['event'] == 'end']
     print(f"\nАгенты работали {round(sum(y.get('sec', 0) for y in al if y['event'] == 'end') / 60)} мин, токенов: {sum(y.get('in', 0) + y.get('out', 0) for y in u) // 1000} тыс.\nПосмотреть целиком: {R / 'project'}")
 def verdict(run): return json.loads((place.RUNS / run / 'verdict').read_text())['verdict']
@@ -144,6 +155,7 @@ while True:
         if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
+        if not (R / 'review-limit').exists(): older(run)
         remarks(run)
         if (R / 'owner-review-hold').exists():
             sys.exit('Твой отказ сохранён. Дальнейшие правки можно начать отдельной задачей.')

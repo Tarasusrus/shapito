@@ -7,6 +7,7 @@ import tempfile
 
 ROLES = {'acceptor', 'acceptor-claude'}
 MAX_REVIEWS = 3
+ORIGINS = {'introduced', 'exposed', 'existing', 'unknown'}
 
 
 def rows(path):
@@ -73,13 +74,15 @@ def validate(answer):
         criteria.add(row['id'])
     findings = set()
     for row in answer['findings']:
-        if not has_keys(row, 'id criterion_id kind severity title impact reproduction'):
+        if not has_keys(row, 'id criterion_id kind severity origin base_result title impact reproduction owner_note'):
             return 'invalid finding'
         if not all(nonempty(row[k]) for k in ('id', 'title', 'impact')) or row['id'] in findings:
             return 'missing or duplicate finding'
         criterion = row['criterion_id']
         if criterion is not None and (not isinstance(criterion, str) or criterion not in criteria):
             return 'finding points to an unknown criterion'
+        if any(row[k] is not None and not nonempty(row[k]) for k in ('base_result', 'owner_note')):
+            return 'base_result and owner_note are text or null'
         if row['kind'] == 'defect':
             if row['severity'] not in ('critical', 'major', 'minor'):
                 return 'defect needs a severity'
@@ -87,16 +90,32 @@ def validate(answer):
                 nonempty(row['reproduction'][k]) for k in row['reproduction']
             ):
                 return 'defect needs a reproduction'
-        elif row['kind'] != 'suggestion' or row['severity'] is not None or row['reproduction'] is not None:
+            if row['origin'] not in ORIGINS:
+                return 'defect needs an origin'
+            if row['severity'] == 'critical' and row['base_result'] is None:
+                return 'critical defect needs its result on the base version'
+        elif row['kind'] != 'suggestion' or any(
+            row[k] is not None for k in ('severity', 'origin', 'base_result', 'reproduction', 'owner_note')
+        ):
             return 'invalid suggestion'
         findings.add(row['id'])
-    if bool(blockers(answer)) != (answer['verdict'] == 'reject'):
-        return 'reject requires a critical defect, and a critical defect requires reject'
+    blocking = blockers(answer)
+    if bool(blocking) != (answer['verdict'] == 'reject'):
+        return ('reject requires a critical defect that the change introduced or exposed, '
+                'or that fails a criterion; such a defect requires reject')
+    spared = [row for row in answer['findings'] if row['severity'] == 'critical' and row not in blocking]
+    if any(row['owner_note'] is None for row in spared):
+        return 'a critical defect that does not return the work needs an owner_note'
+    if answer['verdict'] == 'accept' and any(row['origin'] == 'unknown' for row in spared):
+        return 'a critical defect of unknown origin requires undecided'
     return ''
 
 
 def blockers(answer):
-    return [finding for finding in answer['findings'] if finding['severity'] == 'critical']
+    """Critical defects the author has to repair. Records without an origin are older than the field and block."""
+    failed = {row['id'] for row in answer['criteria'] if row['status'] == 'failed'}
+    return [finding for finding in answer['findings'] if finding['severity'] == 'critical'
+            and (finding.get('origin') in (None, 'introduced', 'exposed') or finding['criterion_id'] in failed)]
 
 
 def describe(findings):
@@ -105,6 +124,10 @@ def describe(findings):
         text = f"{finding['id']} {finding['title']}\nImpact: {finding['impact']}"
         if (case := finding['reproduction']) is not None:
             text += f"\nRun: {case['steps']}\nExpected: {case['expected']}\nActual: {case['actual']}"
+        if finding.get('origin'):
+            text += f"\nOrigin: {finding['origin']}"
+        if finding.get('base_result'):
+            text += f"\nOn the base version: {finding['base_result']}"
         blocks.append(text)
     return '\n\n'.join(blocks)
 
@@ -122,13 +145,32 @@ def finding_key(finding):
 def deferred(reviews):
     entries = {}
     for entry in reviews:
+        blocking = blockers(entry)
         for finding in entry['findings']:
-            key = finding_key(finding)
-            if finding['severity'] != 'critical':
-                entries[key] = entry, finding
-            else:
-                entries.pop(key, None)
+            if finding not in blocking:
+                entries[finding_key(finding)] = entry, finding
+                continue
+            # The criterion may change when a defect turns out to block after all.
+            for key in [k for k, (_, old) in entries.items() if k[0] == finding['id']
+                        and (k[2] == finding['title'] or old['severity'] == 'critical')]:
+                del entries[key]
+        # A defect of unknown origin is checked again in every review: silence means it is gone.
+        for key in [k for k, (at, old) in entries.items() if at is not entry and unclear({'findings': [old]})]:
+            del entries[key]
     return entries
+
+
+def spared(reviews):
+    """Critical defects that did not return the work: the owner has to hear of them.
+    A reviewer keeps the ID of an open finding, so the last critical word about it counts."""
+    return list({finding['id']: finding for _, finding in deferred(reviews).values()
+                 if finding['severity'] == 'critical'}.values())
+
+
+def unclear(answer):
+    """Critical defects nobody could call old or new."""
+    return [finding for finding in answer['findings'] if finding['severity'] == 'critical'
+            and finding.get('origin') == 'unknown']
 
 
 def journal(run, *, include_blockers=False):

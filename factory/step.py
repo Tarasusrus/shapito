@@ -33,6 +33,7 @@ except (OSError, ValueError, passports.BadPrompt) as e:
     end(2, 'refused', why=str(e))
 T = json.load(open(F / 'tools.json'))
 code_review = role in review.ROLES
+agreed = task  # the owner said yes to these words, what is added below is not a part of them
 completed, repairs = 0, 0
 if code_review or role == 'coder':
     review_lock = review.lock(R)
@@ -43,10 +44,19 @@ if code_review or role == 'coder':
     if code_review and previous:
         pending = review.describe(review.blockers(previous[-1]))
         task += '\n\nPrevious review blockers (keep their IDs on this task):\n' + (pending or 'None.')
+        if again := review.unclear(previous[-1]):
+            task += '\n\nThe previous review could not find out whether these critical defects are old. Check them again and report those that remain under the same IDs:\n' + review.describe(again)
         deferred = review.deferred(previous)
         if deferred:
             known = '\n'.join(f"{finding['id']}: {finding['title']}" for _, finding in deferred.values())
             task += '\n\nIDs already assigned to deferred findings. Use a new ID for a new finding:\n' + known
+    # The base of a task holds the tasks before it, so what one of them broke looks old there. The whole part has its own base.
+    parts = []
+    for path in sorted(place.RUNS.glob(f'{run}-t*/reviews.jsonl')) if code_review and not previous else []:
+        past = review.history(path.parent)
+        parts += review.spared(past) + (review.blockers(past[-1]) if (path.parent / 'review-limit').exists() else [])
+    if parts:
+        task += '\n\nReviews of single tasks left these critical defects open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
 if r['program'] != 'command':
     try:
         r = json.loads(sources.bound(role_path))
@@ -71,7 +81,7 @@ if r['program'] != 'command':
     except passports.BadPrompt as e:
         end(2, 'refused', why=str(e))
 if bad: end(2, 'refused', why=f'unknown or ungranted: {bad}')
-if not plan and r['program'] != 'command': door.need(run, task=task)  # real models work only for an order the owner agreed to
+if not plan and r['program'] != 'command': door.need(run, task=agreed)  # real models work only for an order the owner agreed to
 if role in ('check-first', 'check', 'check-alone'):
     project_paths = ('--', '.', ':!.sdd/lock')
     if git('status', '--porcelain', '--untracked-files=all', *project_paths, check=True).stdout:
@@ -107,6 +117,9 @@ host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
 shutil.copytree(F / 'guest', j / 'guest'); [shutil.copytree(i['folder'], j / 'instruments' / n) for n, i in I.items()]; shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
 if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
+if code_review:  # the version before the change, to see what was wrong already
+    (j / 'base').mkdir(); index = {**os.environ, 'GIT_INDEX_FILE': str(job / 'base-index')}
+    git('read-tree', (R / 'base').read_text().strip(), env=index, check=True); git('checkout-index', '-a', '-f', f"--prefix={j / 'base'}/", env=index, check=True)
 json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
@@ -212,7 +225,8 @@ if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{rol
 if code_review:
     entry = review.record(R, J, head, keep.parent.name, completed + 1)
     info['review_round'] = entry['round']
-    judge(J['verdict'], review.describe(review.blockers(J)))
+    unclear = review.unclear(J) if J['verdict'] == 'undecided' else []
+    judge(J['verdict'], 'The acceptor could not find out whether your change caused these defects. Find out, and repair only what it caused:\n\n' + review.describe(unclear) if unclear else review.describe(review.blockers(J)))
     review.journal(R, include_blockers=review.exhausted(R))
 elif J:
     judge(J['verdict'], J.get('report', ''))

@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-n7hsln
 kind: prompt
 work_id: shapito-prompts
-revision: 2
+revision: 3
 created_at: 2026-12-29T18:57:54.497305+07:00
-updated_at: 2026-12-29T19:05:32.666078+07:00
+updated_at: 2026-12-30T08:28:48.976429+07:00
 derived_from: []
 ---
 {
@@ -18,10 +18,10 @@ derived_from: []
   "factory/checks/roles/probe-must-call.json": "6aa642c3365c80053c57164bdf1b7065fb9bbbe66bcd552a7e47adab2ab87eb7",
   "factory/checks/roles/probe-short.json": "257a96667dffc9196b9f6530e5f60152bdc53bc99c591b13e1ad7bd78146ccc2",
   "factory/instruments.py": "ee925ff7d240ec6b78e7404e7557ba02f4d3b24eed58fbda95e5bc27aa814b23",
-  "factory/roles/acceptor-claude.json": "ac20fac18ee7559c4d2de80a4c53c781fc76c0909d7049e76f16f2d8a6a7cd51",
+  "factory/roles/acceptor-claude.json": "904089560174186b701756632641b48851d3fbe472cbf33217957387c2e57331",
   "factory/roles/acceptor-design.json": "28902577e2ba240ceabc0d72ff2bf08ebf88802b24140f2a847febd3d18164d4",
   "factory/roles/acceptor-spec.json": "a7778d5de1bc322b1e8ed1406bf9471acde8a968523206530a5b7e70ddc409c6",
-  "factory/roles/acceptor.json": "e16127a992c66210d7ab69afac1657bf287c75694d4ba10004f0ce0cf53ebf17",
+  "factory/roles/acceptor.json": "012695e5ac954d3470314d692313ec4861c88287e378b80c38a94b928a43d92e",
   "factory/roles/architect.json": "f36d71fdcc79c5bd5df449b226253eb5e03b76824a439d7f3fa01b8f33914525",
   "factory/roles/author-design.json": "6993b409c89a7f6ded078dfcad3c83d3c9610264f7333f8259804cd0ee798d5a",
   "factory/roles/author-goal.json": "869dfa50cb667807a25d6130724762a50cc9020d7db39a1c2a0457ce3b11efc0",

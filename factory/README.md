@@ -64,6 +64,19 @@ so a project that must download its packages is not supported yet.
 | `setup.sh`, `image/setup.sh`, `login.sh` | The programs of others and the sandbox; the logins |
 | `checks/run.sh` | Tries to break all of the above, without calling a real model. `quick` skips the sandboxes |
 
+### Old and new defects
+
+The acceptor gets the project before the change as `/job/base` and runs every
+critical defect there. `review.py` decides what follows: a defect returns the
+work if the change introduced or exposed it, or if it fails a criterion of the
+task. Other critical defects wait in the run and are shown to the owner before
+the decision. If the origin stays unknown the verdict is `undecided`.
+
+A task of a part starts from the tasks before it, so damage done by one of them
+looks old there. The review of the whole part gets these findings and checks
+them against the version before the part. The origin is the judgment of a model;
+the factory only checks that the evidence is there.
+
 ### Prompt passports
 
 The package journal in `.sdd` registers the version of each reusable model

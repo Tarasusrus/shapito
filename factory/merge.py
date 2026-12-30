@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Gate and deliver the checked version to a local branch.
-At the review limit, a rejected checked version is saved with its open findings."""
+At the review limit, a checked version is saved with its open findings if it was rejected
+or if it is a task and it stayed unclear whether a critical defect is new:
+the review of the whole part looks at it again. Elsewhere the owner decides."""
 import json, pathlib, subprocess, sys, tempfile, time, place, review
 R = place.RUNS / sys.argv[1]; mode = sys.argv[2]
 v = json.loads((R / 'verdict').read_text()) if (R / 'verdict').exists() else None
@@ -18,7 +20,7 @@ at_limit = path != 'spec' and review.exhausted(R)
 if at_limit and (R / 'owner-review-hold').exists():
     sys.exit('the owner returned this version after the review budget was spent')
 limited = False
-if at_limit and ledger and ledger[-1]['verdict'] == 'reject':
+if at_limit and ledger and (ledger[-1]['verdict'] == 'reject' or path == 'task' and review.unclear(ledger[-1])):
     # The latest repair may have failed its tests. Keep it in the run and
     # select the candidate the acceptor actually checked.
     candidate = ledger[-1]['version']

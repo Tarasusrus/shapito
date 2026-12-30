@@ -58,9 +58,12 @@
      "criterion_id",
      "kind",
      "severity",
+     "origin",
+     "base_result",
      "title",
      "impact",
-     "reproduction"
+     "reproduction",
+     "owner_note"
     ],
     "properties": {
      "id": {
@@ -89,6 +92,25 @@
        "major",
        "minor",
        null
+      ]
+     },
+     "origin": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "introduced",
+       "exposed",
+       "existing",
+       "unknown",
+       null
+      ]
+     },
+     "base_result": {
+      "type": [
+       "string",
+       "null"
       ]
      },
      "title": {
@@ -122,6 +144,12 @@
        {
         "type": "null"
        }
+      ]
+     },
+     "owner_note": {
+      "type": [
+       "string",
+       "null"
       ]
      }
     }

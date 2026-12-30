@@ -38,4 +38,8 @@ odd(){ new e; plans e-s1 stories-good "design-good design-short design-short des
  is "cut off before a task began, it still gets built" "$(go e 'да\nда\n') $(ls $E/built-* | n)" "0 2"; }
 back(){ new d; plans d-s1 stories-good design-good "tasks-good" judge-accept "acceptor-reject acceptor-accept"; go d 'да\nPLAN-WORDS\n' > /dev/null; is "the plan sent back: designed and cut again" "$(began d-s1 author-design) $(began d-s1 author-tasks) $(grep -l PLAN-WORDS runs/${p}d-s1/*-author-tasks/brief.md | n)" "2 2 1"
  go d 'да\n' > /dev/null; is "the whole part is judged and corrected" "$(began d-s1 acceptor) $(began d-s1 coder)" "2 1"; is "sent back by the owner, then taken" "$(go d 'PART-WORDS\nда\n') $(grep -l PART-WORDS runs/${p}d-s1/*-coder/brief.md | n)" "0 1"; }
-set -- ${2:-whole asks stops back odd}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 30 $t/*.out; echo $t; exit 1; }
+old(){ new f; plans f-s1 stories-good design-good tasks-good judge-accept "acceptor-reject acceptor-accept"; echo acceptor-old > runs/${p}f-s1/plans-task-acceptor; go f 'да\n' > /dev/null; B=runs/${p}f-s1
+ is "an old critical defect does not hold a task up and does not go to its author" "$(go f 'да\n') $(ls $B/built-* | n) $(began f-s1-t1-1 coder) $(cat runs/${p}f-s1-t*/*-coder/brief.md $B/*-coder/brief.md | grep -c OLD-DEFECT-42)" "1 2 1 0"
+ is "the first review of the whole part checks it again, the second does not start over" "$(grep -l OLD-DEFECT-42 $B/*-acceptor/brief.md | n) $(began f-s1 acceptor)" "1 2"
+ new g; plans g-s1 stories-good design-good tasks-good judge-accept acceptor-old; go g 'да\nда\n' > /dev/null; is "the owner reads of it before the yes" "$(sed '/готова: PART-1/,$!d; /Агенты работали/q' $t/g.out | grep -c СТАРАЯ-ОШИБКА-42)" 1; }
+set -- ${2:-whole asks stops back odd old}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 30 $t/*.out; echo $t; exit 1; }
