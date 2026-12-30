@@ -1,0 +1,32 @@
+"""The choice of checks: every file is known, every set exists and is asked for by something, a stranger asks for all."""
+import pathlib, re, subprocess, sys, tempfile
+C = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(C)); import touched
+run = (C / 'run.sh').read_text()
+there = set(re.findall(r'\bone ([a-z][a-z0-9-]*) ', run)) | {'talk-' + x for x in ('Rules', 'Conversation', 'BadAnswers', 'Check')}
+asked = {x for f in touched.T['files'] for x in touched.sets(f)} - {'all'}
+assert asked == there, f'only in the table: {asked - there}; nobody asks for: {there - asked}'
+known = [*touched.T['files'], *touched.T['unchecked'], *touched.T['words']]
+assert len(known) == len(set(known)), 'a file stands in two places'
+files = subprocess.run(['git', '-C', touched.TOP, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], capture_output=True, text=True, check=True).stdout.split('\0')[:-1]
+assert not (lost := [f for f in files if touched.sets(f) is None]), f'add to touched.json: {lost}'
+for x in known: assert any(f.startswith(x) for f in files), f'no such file any more: {x}'
+assert touched.choose(['factory/new.py', 'README.md'])[0] == ['all']  # a stranger
+assert touched.choose(['README.md']) == ([], ['README.md: nothing to run'])
+assert touched.choose(['factory/setup.sh']) == ([], ['factory/setup.sh: NO SET CHECKS IT'])  # said aloud, not passed over
+assert touched.sets('shapito/help.go') == ['go'] and 'spec' in touched.sets('shapito/main.go')  # the longest beginning wins
+# a scenario that names a file of the factory must be asked for by that file, by one of the sets it is cut into
+scripts = {n: re.findall(r'\$C/([a-z_]+\.(?:sh|py))', l)[0] for n, l in re.findall(r'\bone ([a-z][a-z0-9-]*) ([^;]*\$C/[^;]*)', run)}
+for n, script in scripts.items():
+    if n == 'choice': continue  # it names files as examples
+    text = (C / script).read_text() + ''.join((C / x).read_text() for x in re.findall(r'\$C/(scen\.sh)', (C / script).read_text()))
+    for f in files:
+        if f.startswith('factory/') and '/checks/' not in f and f.count('/') < 3 and not f.endswith('.md') and '/dags/round' not in f and re.search(r'(?<![\w-])' + re.escape(pathlib.Path(f).name if 'dags/' not in f else pathlib.Path(f).stem) + r'(?![\w.-])', text):
+            s = touched.sets(f); assert {'all', *(x for x in scripts if scripts[x] == script)} & {*s}, f'{script} names {f}, which does not ask for {n}'
+with tempfile.TemporaryDirectory() as t:  # what is committed, changed, new, moved and deleted counts, what main did meanwhile does not
+    git = lambda *a: subprocess.run(['git', '-C', t, '-c', 'user.name=o', '-c', 'user.email=o@o', *a], check=True, capture_output=True)
+    p = pathlib.Path(t); w = lambda *n: [(p / x).write_text(x * 30) for x in n]
+    git('init', '-q', '-b', 'main'); w('kept', 'edited', 'moved', 'gone'); git('add', '-A'); git('commit', '-qm', '1'); git('switch', '-qc', 'work')
+    w('committed'); git('mv', 'moved', 'новый'); git('add', '-A'); git('commit', '-qm', '2'); w('new'); (p / 'edited').write_text('x'); (p / 'gone').unlink()
+    git('stash', '-u'); git('switch', '-q', 'main'); w('others'); git('add', '-A'); git('commit', '-qm', '3'); git('switch', '-q', 'work'); git('stash', 'pop')
+    touched.TOP = p; assert touched.changed('main') == ['committed', 'edited', 'gone', 'moved', 'new', 'новый'], touched.changed('main')
+print('ok')
