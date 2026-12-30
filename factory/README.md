@@ -58,6 +58,7 @@ so a project that must download its packages is not supported yet.
 | `rules.py` | Says what holds each restriction of a role: a program, nothing yet, or only a request |
 | `papers.py` | Makes documents of the agents' drafts and writes down the owner's yes in them |
 | `plan.py` | From requirements to parts, a design and tasks: checks that no criterion is lost, builds the tasks in order |
+| `effort.json`, `effort.py` | How many reviews a work deserves by the price of a mistake |
 | `strategy.json`, `instruments.py` | Which role must use which [instrument](../instruments/README.md); without its receipt the work is refused |
 | `rejoin.py`, `merge.py`, `said.py` | An old test in the way, handing over, the owner's words on a return |
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
@@ -78,6 +79,12 @@ them against the version before the part. The origin is the judgment of a model;
 the factory only checks that the evidence is there.
 
 ### When the reviews run out
+
+`effort.json` says how many reviews a work may have: one for `light`, two for
+`normal`, three for `strict`. An order for requirements names the level of what
+will be built from them in `stakes`. The row is copied to the run before any
+model starts, parts and tasks inherit it, and a later change of the table does
+not touch works that have begun. Works without a level get three.
 
 A review is an answer of the acceptor and a repair is a result of the coder; a
 launch that broke is neither. When a work has used up its reviews, nothing is

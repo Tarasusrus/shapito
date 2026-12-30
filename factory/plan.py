@@ -5,7 +5,7 @@ plan.py RUN cut       exit 0 if the requirements are not cut into parts yet
 plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
 plan.py RUN planned   is there a plan to show
 plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
-import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue
+import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue, effort
 TASKS, READING, DESIGN_WORDS = 8, 30000, 1500
 SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left to the coder']
 def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
@@ -107,7 +107,7 @@ class Plan(papers.Papers):
                 sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True, exist_ok=True); (S / 'project-path').write_text(str(s.P))
                 if (s.R / 'owner-said.md').exists(): shutil.copy(s.R / 'owner-said.md', S)
                 for f in s.R.glob('plans-task-*'): shutil.copy(f, S / f.name.replace('-task', '', 1))
-                w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub)
+                effort.inherit(s.R, S); w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub)
                 run = start(w)
             else:
                 while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
@@ -142,7 +142,7 @@ def begin(run, project, fake=False):
     o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. What the owner agreed to do without for now is under `later` and `settled` in tasks.md: nobody rejects the work for it.'
     w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
-    (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)
+    effort.inherit(W, R); (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)
 def launch(run, fake=False):
     import order as door; R = place.RUNS / run; w = json.loads((R / 'order.json').read_text()); project = (R / 'project-path').read_text(); place.dags()
     with open(place.RUNS / f'{run}.log', 'w') as log: subprocess.run(['dagu', 'start', f'--run-id={run}', 'path-story', '--', f'RUN={run}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), 'BASE=' + project], stdout=log, stderr=log, start_new_session=True)

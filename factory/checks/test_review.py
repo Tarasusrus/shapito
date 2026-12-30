@@ -10,6 +10,7 @@ import unittest
 
 FACTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FACTORY))
+import effort
 import review
 
 TIMES = dict(introduced='works', exposed='unreachable', existing='fails the same way', unknown='does not start')
@@ -349,6 +350,80 @@ class ReviewTests(unittest.TestCase):
         blocked = self.script('merge.py', 'deliver')
         self.assertIn('owner returned', blocked.stderr)
         self.assertFalse((self.run_dir / 'delivered').exists())
+
+    def test_level_of_the_work_sets_the_number_of_reviews(self):
+        self.checkout()
+        for order, most in ((dict(path='light'), 1), (dict(path='normal'), 2), (dict(path='strict'), 3),
+                            (dict(path='spec', stakes='normal'), 2), (dict(path='spec'), 3), (dict(path='story'), 3)):
+            with self.subTest(order=order):
+                for name in ('effort.json', 'journal.jsonl', 'reviews.jsonl'):
+                    (self.run_dir / name).unlink(missing_ok=True)
+                effort.settle(self.run_dir, dict(order, if_wrong='Money is lost.', why='Others use it.'))
+                self.assertEqual(review.caps(self.run_dir), (most, 2))
+                said = [e for e in review.journal_of(self.run_dir) if e['event'] == 'effort']
+                self.assertEqual([(e['reviews'], e['why']) for e in said],
+                                 [] if order in (dict(path='spec'), dict(path='story')) else [(most, 'Money is lost. Others use it.')])
+                for number in range(1, most + 1):
+                    self.assertFalse(review.exhausted(self.run_dir))
+                    review.record(self.run_dir, answer(finding('F', 'critical')), 'v', 'review', number)
+                self.assertTrue(review.exhausted(self.run_dir))
+
+    def test_slip_in_the_only_repair_of_a_normal_work_is_corrected(self):
+        effort.settle(self.run_dir, dict(path='normal', if_wrong='x', why='x'))
+        self.record('v', finding('F', 'critical'))
+        failed = dict(role='check', event='end', outcome='check-failed')
+        self.journal(*self.repair(1), failed)
+        self.assertFalse(review.exhausted(self.run_dir))
+        self.journal(*self.repair(2), failed)
+        self.assertTrue(review.exhausted(self.run_dir))
+
+    def test_broken_table_does_not_use_up_an_order(self):
+        source = (FACTORY / 'order.py').read_text()
+        self.assertLess(source.index('effort.table()'), source.index('R.mkdir('))
+
+    def test_parts_and_tasks_keep_the_row_the_work_began_with(self):
+        effort.settle(self.run_dir, dict(path='spec', stakes='light', if_wrong='x', why='x'))
+        kept = effort.of(self.run_dir)
+        part, task = (self.run_dir.parent / name for name in ('sample-s1', 'sample-s1-t1-1'))
+        for above, run in ((self.run_dir, part), (part, task)):
+            run.mkdir()
+            effort.inherit(above, run)
+            effort.inherit(above, run)
+            self.assertEqual(effort.of(run), kept)
+            self.assertEqual([e['reviews'] for e in review.journal_of(run)], [1])
+        self.assertEqual(review.caps(task), (1, 2))
+        old = self.run_dir.parent / 'old'
+        old.mkdir()
+        effort.inherit(old, part)
+        self.assertEqual(effort.of(part), kept)
+        effort.inherit(old, old)
+        self.assertIsNone(effort.of(old))
+
+    def test_level_is_written_before_the_process_starts(self):
+        fake = self.home / 'bin' / 'dagu'
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\ncp "$SHAPITO_HOME/runs/work/effort.json" "$SHAPITO_HOME/seen"\n')
+        fake.chmod(0o755)
+        order = dict(task='x', for_whom='x', done_when='x', check='x', if_wrong='x', importance='x', urgency='x',
+                     path='light', why='x')
+        code = '''
+import runpy, sys, order
+sys.argv = ['order.py', 'start', 'work', *sys.argv[1:]]
+import subprocess
+real = subprocess.run
+def run(cmd, *a, **k):
+    if 'talk.py' in str(cmd[1]) and cmd[2] == 'check':
+        return real([sys.executable, '-c', 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["order"]))', cmd[3]], *a, **k)
+    return real(cmd, *a, **k)
+subprocess.run = run
+runpy.run_path('order.py', run_name='__main__')
+'''
+        given = self.home / 'given.json'
+        given.write_text(json.dumps(dict(order=order, offered=['light'], say='x', approved=dict(words='да', digest='d'))))
+        done = subprocess.run([sys.executable, '-c', code, str(given), str(self.home)], cwd=FACTORY, capture_output=True,
+                              text=True, env={**self.env, 'PYTHONPATH': str(FACTORY), 'PATH': f'{fake.parent}:{os.environ["PATH"]}'})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads((self.home / 'seen').read_text()), {'level': 'light', 'reviews': 1})
 
     def test_every_path_with_an_owner_asks_them_at_the_limit(self):
         for name in ('light', 'normal', 'strict', 'story'):

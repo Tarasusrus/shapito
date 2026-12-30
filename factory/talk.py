@@ -31,7 +31,8 @@ import time
 import unicodedata
 
 REQUIRED = ("task", "for_whom", "done_when", "check", "if_wrong", "importance", "urgency", "path", "why")
-OPTIONAL = ("lowered", "red")  # red: why the check cannot pass before the work is done
+OPTIONAL = ("lowered", "red", "stakes")  # red: why the check cannot pass before the work is done;
+# stakes: how strictly what is built from the requirements will be checked, for the path "spec"
 PATHS = ("strict", "answer", "normal", "light", "spec")
 STRENGTH = {"light": 1, "normal": 2, "strict": 3}  # "answer" is outside the scale
 MAX_BAD = 3
@@ -110,9 +111,13 @@ def order_problem(order, offered):
         return lowered, "lowered"
     if order["path"] not in PATHS:
         return "path", "path"
+    if "stakes" in order and (not isinstance(order["stakes"], str) or order["stakes"] not in STRENGTH):
+        return "stakes", "stakes"
     top = strongest(offered)
-    # "spec" builds nothing yet, so there is nothing to check less. "answer" needs a reason exactly where "light" does.
-    if top and order["path"] != "spec" and STRENGTH.get(order["path"], STRENGTH["light"]) < STRENGTH[top] and lowered:
+    # "spec" builds nothing yet: what counts is how strictly it will be built. Orders from before `stakes` do not say it.
+    # "answer" needs a reason exactly where "light" does.
+    level = order.get("stakes", top) if order["path"] == "spec" else order["path"]
+    if top and STRENGTH.get(level, STRENGTH["light"]) < STRENGTH[top] and lowered:
         return "weaker", "lowered"
     return None
 
@@ -136,7 +141,8 @@ FOR_AGENT = {
     "unknown": 'The order has an unknown field "{field}". Allowed: ' + ", ".join(REQUIRED)
                + ", and optionally " + ", ".join(OPTIONAL) + ".",
     "path": '"path" must be exactly one of: ' + ", ".join(PATHS) + ".",
-    "weaker": 'The path of the order is weaker than "{top}", which was already offered to the owner. '
+    "stakes": 'An order with the path "spec" needs "stakes", exactly one of: ' + ", ".join(STRENGTH) + ".",
+    "weaker": 'The path (for "spec" its "stakes") of the order is weaker than "{top}", which was already offered to the owner. '
               'Either offer "{top}" or say in the field "lowered" why the owner wanted less.',
     "english": '"{field}" is read by the agents only: write it in English, words of the product in quotes. '
                'Only "say" and "ask" are for the owner, in Russian.',
@@ -154,6 +160,7 @@ FIELD_FOR_OWNER = {
     "importance": "насколько это важно",
     "urgency": "насколько это срочно",
     "path": "насколько строго проверять",
+    "stakes": "насколько строго проверять",
     "why": "почему проверять именно так",
     "lowered": "почему проверка слабее, чем предлагалось",
 }
@@ -165,6 +172,7 @@ FOR_OWNER = {
     "type": UNREADABLE,
     "encoding": UNREADABLE,
     "path": UNREADABLE,
+    "stakes": UNREADABLE,
     "unknown": "В заказе есть лишняя запись, которую я не понимаю. Оформи заказ заново.",
     "weaker": "Проверка в заказе слабее, чем предлагалось раньше, а причина не записана. "
               "Почему достаточно более слабой проверки?",
@@ -223,6 +231,8 @@ def call_agent(turns, offered):
         return None, for_agent(code, field)
     if field == "say":
         problem = order_problem(answer["order"], offered)
+        if not problem and answer["order"]["path"] == "spec" and "stakes" not in answer["order"]:
+            problem = "stakes", "stakes"  # asked of new orders only
         if problem:
             return None, for_agent(*problem, offered)
         for name, text in answer["order"].items():
@@ -375,7 +385,8 @@ def talk(path, old=None, question=None):
         show(text)
         turns.append({"who": "agent", "text": text})
         if "order" in answer:
-            offered.append(answer["order"]["path"])
+            order = answer["order"]
+            offered += ([order["stakes"]] if order["path"] == "spec" else []) + [order["path"]]
             owner.discard()  # before PROMPT, or a quick honest yes could be lost
             show(PROMPT)
 

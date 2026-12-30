@@ -55,6 +55,10 @@ class Strictness(Base):
         for path in talk.PATHS:
             assert bad(path, ["answer"]) is None, path
         assert bad("spec", ["strict"]) is None and bad("strict", ["spec"]) is None and bad("light", ["strict", "spec"]), "requirements first are not a weaker check"
+        for stakes in ("", "answer", "высокая", None, []):
+            assert talk.order_problem({**order("spec"), "stakes": stakes}, []) == ("stakes", "stakes"), stakes
+        assert bad("spec", ["strict"], stakes="light") == ("weaker", "lowered"), "nor is a lighter check later hidden by requirements"
+        assert bad("spec", ["strict"], stakes="strict") is None and bad("spec", ["strict"], stakes="light", lowered="так хочет") is None
         assert bad("light", ["strict", "answer"]), "answer must not wash the strict offer away"
 
     def test_talk_and_check(self):
@@ -70,6 +74,18 @@ class Strictness(Base):
             changed["approved"]["digest"] = talk.digest(changed["order"], changed["say"])
             self.store(changed)
             self.refused()
+
+    def test_requirements_say_how_strictly_they_will_be_built(self):
+        r = self.talk([offer("spec", say="ТАЙНА"), offer("spec", stakes="strict"), offer("normal", say="ТАЙНА"),
+                       offer("spec", stakes="normal", lowered="in a hurry")], ["Магазин", "проще", "да"])
+        assert r.code == 0 and "ТАЙНА" not in r.out, r.out
+        assert '"stakes"' in r.calls[1][-1]["text"] and "lowered" in r.calls[3][-1]["text"]
+        assert self.record()["offered"] == ["strict", "spec", "normal", "spec"] and self.check()[0] == 0
+        value = self.record()  # an order from before the field
+        value["order"].pop("stakes")
+        value["approved"]["digest"] = talk.digest(value["order"], value["say"])
+        self.store(value)
+        assert self.check()[0] == 0
 
 
 class Terminal(Base):

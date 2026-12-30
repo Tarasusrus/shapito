@@ -5,7 +5,7 @@ from prompt import BadPrompt, Sources
 F = pathlib.Path(__file__).resolve().parent; S = {'type': 'string'}
 O = ['task', 'for_whom', 'done_when', 'check', 'if_wrong', 'importance', 'urgency', 'path', 'why']
 schema = {'type': 'object', 'additionalProperties': False, 'properties': {'ask': S, 'say': S, 'order': {'type': 'object', 'additionalProperties': False, 'required': O,
-    'properties': {**{k: S for k in O + ['lowered', 'red']}, 'path': {'enum': ['spec', 'strict', 'normal', 'light']}}}}}
+    'properties': {**{k: S for k in O + ['lowered', 'red']}, 'path': {'enum': ['spec', 'strict', 'normal', 'light']}, 'stakes': {'enum': ['strict', 'normal', 'light']}}}}}
 try:
     prompt = Sources().read(F / 'understand.md')
 except BadPrompt as e:
@@ -24,4 +24,5 @@ if p.returncode: sys.exit(p.stdout[-300:] + p.stderr[-300:])
 r = json.loads(p.stdout); a = r.get('structured_output') or json.loads(r['result'])
 for k in ('lowered', 'red'):
     if not a.get('order', {}).get(k, 'x').strip(): del a['order'][k]
+if a.get('order', {}).get('path') != 'spec': a.get('order', {}).pop('stakes', None)  # the path says it itself
 print(json.dumps({k: v for k, v in a.items() if v}, ensure_ascii=False))

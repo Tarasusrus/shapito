@@ -177,7 +177,7 @@ while True:
         if s == 'unknown': sys.exit(f'Запись о ходе этой работы потеряна, продолжить её нельзя. Сделанное цело: {R / "project"}')
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
     how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
-    say = 'взять как есть, или напиши, что исправить: будет ещё одна правка и ещё одна проверка' if not spec and review.exhausted(R) else f'принять{how}, или напиши, что не так'
+    say = ('принять' if accepted(run) else 'взять как есть') + ', или напиши, что исправить: будет ещё одна правка и ещё одна проверка' if not spec and review.exhausted(R) else f'принять{how}, или напиши, что не так'
     if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
     elif story: part(run); a = ask('\nНачинать? Ответь «да» или скажи, что не так.' if step == 'begin' else f'\nОтветь «да», чтобы {say}.')
     else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы {say}.')

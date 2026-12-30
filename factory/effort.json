@@ -1,0 +1,5 @@
+{
+  "light": {"reviews": 1},
+  "normal": {"reviews": 2},
+  "strict": {"reviews": 3}
+}

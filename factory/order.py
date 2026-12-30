@@ -3,7 +3,7 @@
 order.py start ID FILE PROJECT : check, write down, start the path that is written in the order
 order.py need ID [PATH]       : called by the first step of every path and by every real step; refuses without such an order
 Exit 2: there is something to ask, printed as {"ask": ...}."""
-import json, os, pathlib, shutil, subprocess, sys, time, place, talk
+import json, os, pathlib, shutil, subprocess, sys, time, effort, place, talk
 F = place.F
 ASK = '\n\nIf something that matters is not said here and the project does not answer it, do not guess: write the question for the owner to /notes/question.md, in plain Russian, and stop.'
 def text(o): return f"{o['task'].strip()}\n\nWho it is for: {o['for_whom']}\nReady when: {o['done_when']}\n{('The check does not pass yet: ' + o['red'] + chr(10)) if o.get('red') else ''}What a mistake costs: {o['if_wrong']}" + ASK
@@ -40,8 +40,10 @@ if __name__ == '__main__':
     run, f, project = a[1:4]; o = read(f, project); R = place.RUNS / run; dag = 'path-' + o['path']
     if not (F / f'dags/{dag}.yaml').exists(): no('Фабрика не пишет ответов и исследований. Что нужно сделать?')
     if R.exists(): sys.exit(f'{run} was already used')
+    effort.table()  # a broken one must not use up the order
     R.mkdir(parents=True); shutil.copy(f, R / 'order.json'); w = json.loads((R / 'order.json').read_text()); (R / 'project-path').write_text(str(pathlib.Path(project).resolve()))
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner' if 'approved' in w else 'shapito', 'event': 'order', 'path': o['path'], 'why': o['why'], 'lowered': o.get('lowered', ''), **({'spec': w['spec']} if 'approved' not in w else {'offered': w['offered'], 'said': w['say'], 'words': w['approved']['words'], 'digest': w['approved']['digest']})}, ensure_ascii=False) + '\n')
+    effort.settle(R, o)
     place.dags(); env = {**os.environ, 'DAGU_HOME': str(place.H / 'dagu')}
     with open(place.RUNS / f'{run}.log', 'w') as log: rc = subprocess.run(['dagu', 'start', f'--run-id={run}', dag, '--', f'RUN={run}', 'FAKE=0', 'TASK=' + text(o), 'BASE=' + str(pathlib.Path(project).resolve())], stdout=log, stderr=log, env=env).returncode
     q = R / 'question.md'

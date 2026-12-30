@@ -36,6 +36,10 @@ killed(){ new g; mkdir -p runs/${p}g; run g "slow-coder coder-good" & for i in $
  python3 "$F/ask.py" ${p}g < /dev/null > $t/g.out 2>&1; is "killed in the middle: said so" "$? $(grep -c остановилась $t/g.out) $(shot g)" "1 1 $was"
  printf 'да\nда\n' | python3 "$F/ask.py" ${p}g >> $t/g.out 2>&1; is "and goes on to the end" "$? $(git -C $t/g branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"; }
 stuck(){ new l; run l "coder-bad coder-bad coder-bad coder-good" normal; printf 'да\nда\n' | python3 "$F/ask.py" ${p}l > $t/l.out 2>&1; is "three rounds gave nothing, three more after a yes" "$? $(grep -c остановилась $t/l.out) $(git -C $t/l branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1 1"; }
+limits(){ for n in 1 2; do new r$n; mkdir -p runs/${p}r$n; echo "{\"level\": \"x\", \"reviews\": $n}" > runs/${p}r$n/effort.json; run r$n coder-good normal acceptor-reject & done; wait
+ for n in 1 2; do r(){ echo "$(grep -c '"role": "coder", "event": "start"' runs/${p}r$n/journal.jsonl) $(grep -c '"role": "acceptor", "event": "start"' runs/${p}r$n/journal.jsonl)"; }
+  is "a limit of $n: the author works, $n review(s), then the owner" "$(r) $(python3 "$F/ask.py" ${p}r$n < /dev/null 2>&1 | grep -c 'взять как есть') $(git -C $t/r$n branch --list 'shapito/*' | wc -l | tr -d ' ')" "$n $n 1 0"
+  is "words at a limit of $n buy one more round" "$(printf 'WORDS\nда\n' | python3 "$F/ask.py" ${p}r$n > $t/r$n.out 2>&1; echo $?) $(r)" "0 $((n+1)) $((n+1))"; done; }
 silent(){ new n; run n coder-good normal "$(printf 'acceptor-silent\nacceptor-silent\nacceptor-silent\nacceptor-accept')"; n(){ echo "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}n/journal.jsonl) $(grep -c '"role": "coder", "event": "start"' runs/${p}n/journal.jsonl)"; }
  is "a reviewer that broke three times is not started again without a yes" "$(printf '' | python3 "$F/ask.py" ${p}n > $t/n.out 2>&1; echo $?) $(grep -c 'не смог проверить' $t/n.out) $(n)" "1 1 3 1"
  is "after a yes the same version is reviewed, the work is not done again" "$(printf 'да\nда\n' | python3 "$F/ask.py" ${p}n >> $t/n.out 2>&1; echo $?) $(n)" "0 4 1"; }
@@ -46,4 +50,4 @@ two(){ new h; run h coder-good & sleep 1; ln -s h $t/i; run i coder-good & wait
 login(){ new k; mkdir -p $t/no $t/codex; printf '#!/bin/sh\nexit 44\n' > $t/no/security; printf '#!/bin/sh\nexit 0\n' > $t/no/yes; chmod +x $t/no/*; mkdir $t/yes; mv $t/no/yes $t/yes/security
  k(){ (cd $t/k; PATH=$t/$1:$PATH SHPT_CODEX_HOME=$t/codex python3 "$F/ask.py" < /dev/null 2>&1); }; is "no login in Claude: said at once" "$(k no)" "Нет входа в Claude для Shapito: некому работать. Сделай его: shapito login"
  is "no login in Codex: nobody is put in its place" "$(k yes)" "Нет входа в Codex для Shapito: некому проверять чужую работу. Сделай его: shapito login"; }
-set -- ${2:-taken back left red against killed stuck silent heavier two login}; for x; do $x; done; [ -z "$bad" ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; }; exit ${bad:-0}
+set -- ${2:-taken back left red against killed stuck silent heavier limits two login}; for x; do $x; done; [ -z "$bad" ] && rm -rf $t || { tail -n 25 $t/*.out; echo $t; }; exit ${bad:-0}

@@ -5,8 +5,11 @@ import json
 import os
 import tempfile
 
+import effort
+
 ROLES = {'acceptor', 'acceptor-claude'}
-MAX_REVIEWS = 3
+MAX_REVIEWS = 3  # for a work without a level of effort
+MAX_REPAIRS = 2
 MAX_BROKEN = 3  # launches of a reviewer or a check in a row without an answer
 ORIGINS = {'introduced', 'exposed', 'existing', 'unknown'}
 
@@ -50,7 +53,10 @@ def counts(run):
 def caps(run):
     """How many reviews and repairs this work may have. Words of the owner at the limit add one of each."""
     granted = [e['review_caps'] for e in journal_of(run) if e.get('review_caps')]
-    return (granted[-1]['reviews'], granted[-1]['repairs']) if granted else (MAX_REVIEWS, MAX_REVIEWS - 1)
+    if granted:
+        return granted[-1]['reviews'], granted[-1]['repairs']
+    # The level limits the reviews. A repair that fails its tests is no review, the author may correct it.
+    return (effort.of(run) or {'reviews': MAX_REVIEWS})['reviews'], MAX_REPAIRS
 
 
 RESULTS = ('done', 'refused-result', 'old-tests')  # how a try of the coder ends when it gave something
@@ -103,7 +109,7 @@ def exhausted(run):
     reviews, repairs = counts(run)
     most, most_repairs = caps(run)
     # A repair still gets the check and the review it was made for.
-    return reviews >= most or 0 < most_repairs <= repairs and not pending(run)
+    return reviews >= most or repairs >= most_repairs and not pending(run)
 
 
 def lock(run):
