@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -22,7 +23,7 @@ const usage = usageStart + usageEnd
 // help is the usage and the commands it does not name. The errors keep printing the usage as it was.
 // _go-worker is left out: it is the program talking to itself, not a command for a person.
 const help = usageStart + `shapito prompt-read    -path FILE.md
-shapito help             print this list, also -h and --help
+shapito help    [COMMAND]  print this list, also -h and --help, or what one command does, also COMMAND --help
 ` + usageEnd
 
 const usageStart = `shapito init
@@ -105,6 +106,19 @@ func runWithRevisionHook(args []string, dir string, onRevision func(string, stri
 		}
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "help" && len(args) > 0 {
+		if len(args) > 1 {
+			return errors.New("usage: shapito help [COMMAND]")
+		}
+		if asksHelp(args) {
+			return printCommandHelp(cmd)
+		}
+		return printCommandHelp(args[0])
+	}
+	// Before these commands: they hand over to a script, which would start working.
+	if (cmd == "map" || cmd == "do" || cmd == "login") && asksHelp(args) {
+		return printCommandHelp(cmd)
+	}
 	if cmd == "map" {
 		if len(args) != 0 {
 			return errors.New("usage: shapito map")
@@ -134,7 +148,14 @@ func runWithRevisionHook(args []string, dir string, onRevision func(string, stri
 	out := fs.String("out", "", "")
 	pending := fs.Bool("pending", false, "")
 	verify := fs.Bool("verify", false, "")
+	// The flag package answers -h with the flags of all commands, so hold what it says until it is known why.
+	var said bytes.Buffer
+	fs.SetOutput(&said)
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return printCommandHelp(cmd)
+		}
+		os.Stderr.Write(said.Bytes())
 		return err
 	}
 	if fs.NArg() > 0 {
