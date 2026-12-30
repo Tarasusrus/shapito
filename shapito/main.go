@@ -17,7 +17,15 @@ import (
 	"github.com/Tarasusrus/shapito/shapito/docs"
 )
 
-const usage = `shapito init
+const usage = usageStart + usageEnd
+
+// help is the usage and the commands it does not name. The errors keep printing the usage as it was.
+// _go-worker is left out: it is the program talking to itself, not a command for a person.
+const help = usageStart + `shapito prompt-read    -path FILE.md
+shapito help             print this list, also -h and --help
+` + usageEnd
+
+const usageStart = `shapito init
 shapito new     -kind KIND -work WORK -path FILE.md [-from ID@REV,...] [-as NAME]
 shapito adopt   -kind KIND -work WORK -path FILE [-from ID@REV,...] [-as NAME]
 shapito revise  ID -base REV [-change ID] [-as NAME]
@@ -33,7 +41,9 @@ shapito ready   WORK
 shapito do      [NAME]     say what is needed in the folder of a git project, or go on with a work
 shapito map                open the local folder map for the current Git checkout
 shapito login              logins of its own for the agents
+`
 
+const usageEnd = `
 kinds: context research goal spec design plan report prompt`
 
 func main() {
@@ -81,6 +91,11 @@ func run(args []string, dir string) error {
 }
 
 func runWithRevisionHook(args []string, dir string, onRevision func(string, string)) error {
+	// Before anything that looks for a project: help works in any folder and touches nothing.
+	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
+		_, err := fmt.Println(help)
+		return err
+	}
 	if len(args) == 0 {
 		return errors.New("command expected\n" + usage)
 	}
