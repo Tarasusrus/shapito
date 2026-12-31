@@ -86,13 +86,18 @@
   "factory/checks/all.sh": ["paths"],
   "factory/checks/scen.sh": ["paths"],
   "factory/checks/mutate.sh": ["process-broken"],
+  "factory/map_": ["map"],
+  "factory/project_map": ["map"],
+  "factory/test_": ["map"],
+  "factory/testdata/": ["map"],
   "shapito/": ["go"],
-  "shapito/main.go": ["go", "paths", "spec"],
+  "shapito/go_worker": ["go", "map"],
+  "shapito/main.go": ["go", "map", "paths", "spec"],
   "shapito/docs/": ["go", "door", "PAPER", "PART"],
   "shapito/record/": ["go", "receipts", "paths"],
   "shapito/recorder/": ["go", "receipts", "paths", "killed"]
  },
  "unchecked": ["factory/understand.", "factory/login.sh", "factory/last.sh", "factory/setup.sh", "factory/image/",
-  "factory/map_", "factory/project_map", "factory/test_", "factory/testdata/", "factory/checks/break.sh", "factory/checks/owner_scen.sh", "factory/checks/resume_scen.sh", "install.sh", "tools/"],
+  "factory/checks/break.sh", "factory/checks/owner_scen.sh", "factory/checks/resume_scen.sh", "install.sh", "tools/"],
  "words": [".beads/", "README.md", "INDEX.md", "talk.md", "spec-driven-development.pptx", "examples/", ".gitattributes", "LICENSE", "factory/README.md", "docs/", "research/", "templates/", "assets/", ".gitignore"]
 }

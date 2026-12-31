@@ -78,6 +78,7 @@ const networkFetch = global.fetch;
     global.document = {getElementById(id) {
         return {refresh: button, status}[id];
     }};
+    global.createScreens = () => ({show() {}});
     const requests = [];
     global.fetch = async (path, options) => {
         assert.equal(location.hash, '');

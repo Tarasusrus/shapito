@@ -1,21 +1,30 @@
 # Local folder map
 
-Run `shapito map` in a Git checkout or any of its subdirectories. Open the printed URL in Chrome and leave the command running. The URL grants access for this launch, so keep it private. Use «Обновить» after staging files. Click a folder to see its modules and «К карте» to return. Stop the server with Ctrl+C.
+Run `shapito map` in a Git checkout or any of its subdirectories. Open the printed URL in Chrome and leave the command running. The URL grants access for this launch, so keep it private. Use «Обновить» after staging files. Stop the server with Ctrl+C. Drag or scroll to move, pinch or use the buttons to zoom.
 
-The map groups tracked production Go, Python and shell files by the first component of their repository path. Root files appear under «(корень)». The test panel counts tracked test files. After a failed refresh, the status identifies the failure and marks any previous data as stale. Local refresh outcomes are recorded in `~/.local/state/shapito/map.jsonl`.
+The page has three screens.
 
-## Report with sessions
+- «Проект»: tracked production Go, Python and shell files as cards, in frames of their top folder and the folder inside it. Root files appear under «(корень)». A line is the imports between two folders, with their number. The strongest fourteen are always visible, the rest appear when the pointer is over a frame. A frame shows up to 31 files, the most imported first, and a button opens the rest.
+- «Файл и связи»: one file, who imports it and what it imports. A click on a card anywhere opens it here.
+- «Ход работы»: the latest works of `shapito do` on this checkout, up to eight: which agents ran, in what order, for how long and how many tokens they read. The path of the checkout must be the one the work was started from.
 
-`map_report.py` writes one offline page with the import graph and the agent sessions of a recorded run: time, tokens and archive size. It is an early version, a starting point for the panels to come. CPU and memory are not recorded yet, and the page shows a dash for them.
+After a failed refresh, the status identifies the failure and marks any previous data as stale. Local refresh outcomes are recorded in `~/.local/state/shapito/map.jsonl`. The text of files never leaves the server, only names, links and numbers of lines do.
+
+## Report as a file
+
+`map_report.py` writes the same three screens as one offline page, with one recorded work.
 
 ```sh
 python3 factory/map_report.py CHECKOUT ~/.shapito/factory/runs/RUN "$(command -v shapito)" report.html
 ```
 
-The page contains paths of the project and names of the run, so look before you share it.
+The page contains paths of the project and the words of the order, so look before you share it.
 
 ## Known limits
 
+- Links between shell scripts, and from one language to another, are not looked for.
+- A Go import counts for every file of the imported package.
+- A Python import is searched in the folder of the file, then upwards, then in `src`. A module found through another search path gives no link, and a module named like one of the standard library is never linked.
 - An import may be drawn to a local package although a dependency with an overlapping module path provides it.
 - Imports of a Go folder that also holds a file of another package, such as an ignored `gen.go`, are left out without a warning.
 - A `go.work` with more than one module gives no import links.
@@ -61,24 +70,14 @@ assert inventory.buildSnapshot(facts)['productionLanguageCounts'] == expected
 PY
 ```
 
-In `web/launch.js`, add this just after `map.replaceChildren(content, tests)` in `renderSnapshot`.
+In `web/screens.js`, add this to `drawProject` just before `const top =`, and add `[languageCounts]` to the rows given to `legend`.
 
 ```js
-const languages = element('section', undefined, 'languages');
-languages.append(element('h2', 'Языки исходников'));
-const counts = element('ul');
-for (const [language, count] of Object.entries(snapshot.productionLanguageCounts)) {
-    counts.append(element('li', `${language}: ${count}`));
-}
-languages.append(counts);
-map.append(languages);
+const languageCounts = element('span', {text: Object.entries(snapshot.productionLanguageCounts)
+    .map(([language, count]) => `${LANGUAGES[language][1]}: ${count}`).join(', ')});
 ```
 
-Start `python3 factory/map_server.py /path/to/fixture` from the exercise copy. Use a separate Git fixture with exactly the paths above staged to see three rows with counts 2, 1 and 1. A refresh response in Chrome DevTools should show the same counts and `testCount` of 2. Review the diff for the new function, response field and consuming panel, then rerun the independent checks.
-
-### Move the panel
-
-Keep exercise one applied. In `web/map.css` add `.languages { grid-area: languages; }`. Set the desktop grid areas to `"map tests" "map languages"` and the mobile areas to `"map" "tests" "languages"`. Open the fixture in Chrome at a viewport wider than `42rem` and capture the panel below the test panel. Change only the desktop areas to `"map languages" "map tests"` and reload via the launch URL. Capture the panel above the test panel and confirm that the counts stay the same. Check that the move diff touches CSS alone, then rerun the independent checks.
+Start `python3 factory/map_server.py /path/to/fixture` from the exercise copy. Use a separate Git fixture with exactly the paths above staged to see the counts 2, 1 and 1 in the legend. A refresh response in Chrome DevTools should show the same counts and `testCount` of 2. Review the diff for the new function, response field and consuming line, then rerun the independent checks.
 
 ### Compare folder grouping
 

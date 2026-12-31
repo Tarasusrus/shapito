@@ -39,6 +39,7 @@ const networkFetch = global.fetch;
     const button = {addEventListener() {}};
     const status = {};
     global.document = {getElementById(id) { return {refresh: button, status}[id]; }};
+    global.createScreens = () => ({show() {}});
     const requests = [];
     global.fetch = async (path, options) => {
         const url = new URL(path, location);

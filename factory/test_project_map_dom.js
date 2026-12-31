@@ -31,7 +31,12 @@ class Element {
             },
         };
         this.listeners = {};
+        this.style = {setProperty() {}};
+        this.clientWidth = 1800;
+        this.clientHeight = 1200;
+        this.offsetHeight = 1200;
     }
+    getBoundingClientRect() { return {left: 0, right: 0, top: 0, bottom: 0}; }
     get children() { return this.childNodes.filter(node => node instanceof Element); }
     get firstChild() { return this.childNodes[0] ?? null; }
     get classes() { return (this.className || '').split(/\s+/).filter(Boolean); }
@@ -87,6 +92,7 @@ for (const [type, name, attrs] of tokens) {
 document.body = document.querySelector('body') ?? document;
 document.getElementById = id => document.querySelector(`#${id}`);
 document.createElement = name => new Element(name);
+document.createElementNS = (_namespace, name) => new Element(name);
 document.createTextNode = text => String(text);
 const visible = node => !(node.hidden || node.getAttribute('aria-hidden') === 'true') &&
     (!node.parentNode || visible(node.parentNode));
@@ -122,6 +128,7 @@ const context = vm.createContext({document, URL, Headers, console, setTimeout, c
     },
 });
 context.window = context;
+context.addEventListener = () => {};
 
 async function until(predicate, description) {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -173,6 +180,13 @@ function assertPrivateDOM() {
     control(text => text.includes(folder)).click();
     await until(() => shown().includes(modulePath.split('/').at(-1)), 'Folder did not display its module');
     assertPrivateDOM();
+    const file = modulePath.split('/').at(-1);
+    assert.ok(document.querySelector('.center').textContent.includes(modulePath), 'The file is not in the middle of its links');
+    control(text => text === 'Ход работы').click();
+    assert.match(shown(), /Записанных работ над этим проектом нет/);
+    control(text => text === 'Проект').click();
+    control(text => text.includes(file)).click();
+    assert.ok(document.querySelector('.center').textContent.includes(modulePath), 'A card does not open its file');
     control(text => /назад|к карте|все папки/i.test(text)).click();
     assert.ok(shown().includes(folder));
     assert.equal(requests.length, 2, 'Navigation should reuse the snapshot');

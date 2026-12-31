@@ -8,30 +8,8 @@ from pathlib import Path
 import secrets
 import sys
 
-from project_map import diagnostics, go_adapter, inventory, repository
-
-
-_WEB = Path(__file__).with_name('project_map') / 'web'
-_ASSETS = {'/launch.js': 'text/javascript', '/map.css': 'text/css'}
-
-
-_SHELL = '''<!doctype html>
-<html lang="ru">
-<meta charset="utf-8">
-<title>Карта проекта</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/map.css">
-<body>
-<header>
-<h1>Карта проекта</h1>
-<button id="refresh" type="button" disabled>Обновить</button>
-</header>
-<p id="status" role="status"></p>
-<main id="map" class="map-layout"></main>
-<script src="/launch.js" defer></script>
-</body>
-</html>
-'''.encode('utf-8')
+from project_map import (diagnostics, go_adapter, inventory, page, python_links, repository,
+                         runs)
 
 
 class MapServer(HTTPServer):
@@ -71,11 +49,22 @@ class MapServer(HTTPServer):
                                               configuration=configuration)
         paths = {fact['rawRelativePath']: fact['relativePath'] for fact in facts}
         issues.extend(go_issues)
+        contents = {fact['rawRelativePath']: fact['content'] for fact in facts}
+        python_paths = [path for _, path, language, is_test in sources
+                        if language == 'python' and not is_test and path in contents]
+        python_imports, broken = python_links.resolve_python_imports(
+            {path: contents[path] for path in python_paths})
+        links = [*links, *python_imports]
+        issues.extend(dict(path=paths[path], stage='parse', reason='syntax-error') for path in broken)
         snapshot = inventory.buildSnapshot(facts, sources=sources)
         snapshot.update(
             generation=1 if self.snapshot is None else self.snapshot['generation'] + 1,
             complete=not issues,
             links=[dict(source=paths[source], target=paths[target]) for source, target in links],
+            project=self.checkout.root.name,
+            lines={path: contents[raw].count(b'\n') for path, raw, _, is_test in sources
+                   if not is_test and raw in contents},
+            works=runs.project_works(self.checkout.root),
             issues=[{key: issue[key] for key in ('path', 'stage', 'reason')} for issue in issues],
         )
         self.diagnostics.refresh(issue=next(iter(issues), None))
@@ -112,11 +101,11 @@ class MapRequest(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/' and self.headers.get_all('Host') == [self.server.authority]:
             # Preserve the browser's Origin header on same-origin refresh POSTs.
-            self._send(200, _SHELL, 'text/html; charset=utf-8', referrer_policy='same-origin')
-        elif (self.path in _ASSETS
+            self._send(200, page.shell(), 'text/html; charset=utf-8', referrer_policy='same-origin')
+        elif (self.path in page.ASSETS
               and self.headers.get_all('Host') == [self.server.authority]):
-            self._send(200, (_WEB / self.path[1:]).read_bytes(),
-                       f'{_ASSETS[self.path]}; charset=utf-8')
+            self._send(200, (page.WEB / self.path[1:]).read_bytes(),
+                       f'{page.ASSETS[self.path]}; charset=utf-8')
         elif self.path.partition('?')[0] != '/api/snapshot':
             self._json(404, {'error': 'Страница не найдена.'})
         elif not self._authorized(refresh=False):

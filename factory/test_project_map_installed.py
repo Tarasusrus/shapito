@@ -195,6 +195,7 @@ class InstalledMapTests(unittest.TestCase):
         before = json.loads(first.assert_success(first.refresh()))
         identical = json.loads(second.assert_success(second.refresh()))
         self.assert_snapshot(before, left, SOURCES)
+        self.assertEqual((before.pop('project'), identical.pop('project')), (left.name, right.name))
         self.assertEqual(before, identical)
         self.assertEqual(original_status, git(left, 'status', '--porcelain=v1', '--untracked-files=all'))
         self.assertNotIn(NEW_SOURCE.split('/')[0], {row['label'] for row in before['folders']})
