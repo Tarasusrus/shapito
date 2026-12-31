@@ -13,6 +13,7 @@ import journal_read
 _PART = re.compile(r'(?:-s(\d+))?(?:-t(\d+)-\d+)?$')
 _KEPT = 8
 _SAID = 300
+LATER = ('accepted', 'took-against')  # the owner answers when they like: that is not the time of the work
 KINDS = ('cached', 'cache_written', 'reasoning')  # None: the program did not say
 
 
@@ -54,7 +55,7 @@ def read_journal(journal):
     active, by_run = {}, {}
     for event in _events(journal):
         role = event.get('role')
-        if 'at' in event:
+        if 'at' in event and event.get('event') not in LATER:
             times.append(event['at'])
         if event.get('event') == 'start':
             item = dict(at=event['at'], run=event.get('run'), role=role, agent=event.get('program') != 'command',
@@ -114,6 +115,11 @@ def _work_or_none(runs, name):
     return work if work['steps'] else None
 
 
+def _worked_until(journal):
+    """Not the time of the file: a word of the owner about an old work does not make it a new one."""
+    return max((event['at'] for event in _events(journal) if 'at' in event and event.get('event') not in LATER), default=0)
+
+
 def project_works(project, runs=None):
     """Return the latest works on this project, the newest first."""
     runs = runs or runs_folder()
@@ -122,8 +128,8 @@ def project_works(project, runs=None):
         try:
             if path.read_text().strip() == str(project):
                 base = _PART.sub('', path.parent.name)
-                names[base] = max(names[base], (path.parent / 'journal.jsonl').stat().st_mtime)
-        except (OSError, UnicodeDecodeError):
+                names[base] = max(names[base], _worked_until(path.parent / 'journal.jsonl'))
+        except (OSError, TypeError, UnicodeDecodeError):
             continue
     latest = (_work_or_none(runs, name) for name in sorted(names, key=names.get, reverse=True))
     return list(islice(filter(None, latest), _KEPT))

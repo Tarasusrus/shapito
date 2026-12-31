@@ -145,6 +145,62 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.git(self.owner, 'rev-parse', 'HEAD'), self.base)
         self.assertEqual(json.loads((self.run_dir / 'verdict').read_text())['verdict'], 'reject')
 
+    def accepted(self):
+        return [{k: e[k] for k in e if k not in ('at', 'event')} for e in review.journal_of(self.run_dir)
+                if e.get('event') == 'accepted']
+
+    def test_a_yes_is_written_once_with_the_size_of_the_work(self):
+        self.checkout()
+        (self.project / 'docs' / 'shapito').mkdir(parents=True)
+        (self.project / 'docs' / 'shapito' / 'goal.md').write_text('a\nb\n')
+        (self.project / 'picture').write_bytes(b'\0\1')
+        self.git(self.project, 'add', '-A')
+        version = self.version('one\ntwo\n')
+        seen = [dict(at=1, role=role, event='end', outcome='done', version=version[:7]) for role in ('check', 'acceptor')]
+        for path, verdict, project in (('task', 'accept', True), ('normal', 'accept', True), ('normal', 'reject', True),
+                                       ('normal', 'accept', False)):
+            with self.subTest(path=path, verdict=verdict, project=project):
+                (self.run_dir / 'journal.jsonl').write_text('')
+                self.journal(*seen)
+                self.path(path)
+                self.verdict(version, verdict)
+                (self.run_dir / 'approved-version').write_text(version)
+                if not project:
+                    (self.run_dir / 'project-path').unlink()
+                    (self.run_dir / 'delivered').unlink()
+                for _ in range(2):  # the second time the branch or the copy is already there
+                    result = self.script('merge.py', 'deliver')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.accepted(), [dict(
+                    role='shapito' if path == 'task' else 'owner', verdict=verdict, version=version[:7],
+                    size={'files': 2, 'added': 2, 'removed': 0})])
+
+    def test_a_yes_to_another_version_is_a_new_yes(self):
+        self.checkout()
+        first, second = self.version('one'), self.version('two')
+        self.path('normal')
+        for version, returned in ((first, False), (second, False), (second, True)):
+            if returned:
+                self.journal(dict(at=1, role='owner', event='returned', version=second[:7]))
+            for role in ('check', 'acceptor'):
+                self.journal(dict(at=1, role=role, event='end', outcome='done', version=version[:7]))
+            self.git(self.project, 'checkout', '-q', '--detach', version)
+            self.verdict(version, 'reject')
+            (self.run_dir / 'approved-version').write_text(version)
+            for _ in range(2):  # another branch of this name is in the way: the yes was said all the same
+                self.script('merge.py', 'deliver')
+        self.assertEqual([e['version'] for e in self.accepted()], [first[:7], second[:7], second[:7]])
+        self.assertEqual(sum(e['event'] == 'took-against' for e in review.journal_of(self.run_dir)), 3)
+
+    def test_requirements_have_no_size_of_their_own(self):
+        self.checkout()
+        version = self.version('x')
+        self.path('spec')
+        self.verdict(version, 'accept')
+        (self.run_dir / 'approved-version').write_text(version)
+        self.script('merge.py', 'deliver')  # goes on to the papers, which this work has not
+        self.assertEqual(self.accepted(), [dict(role='owner', verdict='accept', version=version[:7])])
+
     def test_failed_repair_keeps_last_checked_version_and_binds_gate_to_head(self):
         self.checkout()
         green = self.version('checked')
@@ -160,6 +216,7 @@ class ReviewTests(unittest.TestCase):
         self.version('moved after gate')
         result = self.script('merge.py', 'deliver')
         self.assertIn('changed after the gate', result.stderr)
+        self.assertEqual(self.accepted(), [])
         self.assertNotEqual(result.returncode, 0)
         self.git(self.project, 'checkout', '-q', '--detach', broken)
         result = self.script('merge.py', 'deliver')

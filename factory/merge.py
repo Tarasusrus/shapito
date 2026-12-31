@@ -34,6 +34,14 @@ if v is None:
     (R / 'nothing-to-show').write_text(''); sys.exit('nobody has judged this version')
 if not limited and (v['version'] != h or v['verdict'] != 'accept' and (path == 'task' or not judged())):
     (R / 'nothing-to-show').write_text(''); sys.exit(f'not accepted: {v}, now {h[:7]}')
+def changed(h):
+    """How big the work came out, to compare with what was expected of it. Documents of the work are not counted; the size of a part holds that of its tasks. Requirements have none: their parts do."""
+    if path == 'spec' or not (R / 'base').exists(): return {}
+    p = subprocess.run(['git', '-C', R / 'project', 'diff', '--numstat', '--no-renames', '--no-ext-diff', '--no-textconv', (R / 'base').read_text().strip(), h,
+                        '--', '.', ':!.sdd', ':!docs/shapito', ':!shapito-docs'], capture_output=True, text=True)
+    if p.returncode: return {}
+    rows = [line.split('\t') for line in p.stdout.splitlines()]; lines = lambda i: sum(int(row[i]) for row in rows if row[i] != '-')  # a binary file has no lines
+    return {'size': {'files': len(rows), 'added': lines(0), 'removed': lines(1)}}
 def verify_passports(project):
     for scope in place.passport_scopes(sys.argv[1], path):
         result = place.archive_passports(project, '-verify', '-work', scope)
@@ -79,11 +87,12 @@ if mode == 'gate':
     sys.exit()
 if (R / 'approved-version').read_text() != h or (R / 'approved-head').exists() and (R / 'approved-head').read_text() != head:
     sys.exit('changed after the gate')
-if v['verdict'] != 'accept':
+E = review.journal_of(R); back = max([i for i, e in enumerate(E) if e.get('event') == 'returned'], default=-1)
+if not any(e.get('event') == 'accepted' and e.get('version') == h[:7] for e in E[back + 1:]):  # once, however often this step is repeated
+    who = {'at': round(time.time(), 2), 'role': 'shapito' if by_itself else 'owner'}; which = {'verdict': v['verdict'], 'version': h[:7]}
+    against = [{**who, 'event': 'review-limit' if by_itself else 'took-against', **which}] if v['verdict'] != 'accept' else []
     with open(R / 'journal.jsonl', 'a') as f:
-        f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito' if by_itself else 'owner',
-                            'event': 'review-limit' if by_itself else 'took-against',
-                            'verdict': v['verdict'], 'version': h[:7]}) + '\n')
+        f.write(''.join(json.dumps(e) + '\n' for e in (*against, {**who, 'event': 'accepted', **which, **changed(h)})))
 if not (R / 'project-path').exists():  # the checks have no project of the owner
     if not (R / 'delivered').exists():
         subprocess.run(['git', 'clone', '-q', '--no-checkout', R / 'project', R / 'delivered'], check=True)

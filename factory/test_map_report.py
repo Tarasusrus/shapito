@@ -131,6 +131,13 @@ class RecordedWorkTests(unittest.TestCase):
         self.assertEqual([(work['name'], len(work['steps'])) for work in works], [('c-1', 1), ('a-1', 2)])
         self.assertEqual(runs.project_works(Path('/p'), self.root / 'absent'), [])
 
+    def test_a_late_word_does_not_make_an_old_work_the_newest(self):
+        write_run(self.root, 'old-1', [start(1, 'coder'), *(dict(event=kind, at=900, role='owner') for kind in runs.LATER)],
+                  project='/p')
+        write_run(self.root, 'new-1', [start(2, 'coder')], project='/p')
+        os.utime(self.root / 'new-1' / 'journal.jsonl', (1, 1))
+        self.assertEqual([work['name'] for work in runs.project_works(Path('/p'), self.root)], ['new-1', 'old-1'])
+
     def test_a_damaged_work_does_not_hide_the_others(self):
         write_run(self.root, 'good-1', [start(1, 'coder')], project='/p')
         write_run(self.root, 'bad-1', [dict(event='start', role='coder')], project='/p')
@@ -147,6 +154,11 @@ class RecordedWorkTests(unittest.TestCase):
         write_run(self.root, 'job', [dict(event='order', at=500), dict(event='end', at=530, role='x')])
         work = runs.read_work(self.root, 'job')
         self.assertEqual((work['steps'], work['began'], work['elapsed']), ([], 500, 30))
+
+    def test_a_late_yes_does_not_make_the_work_longer(self):
+        write_run(self.root, 'job', [start(100, 'coder'), end(130, 'coder', sec=30),
+                                     *(dict(event=kind, at=900000, role='owner') for kind in runs.LATER)])
+        self.assertEqual(runs.read_work(self.root, 'job')['elapsed'], 30)
 
     def test_wrong_run_path_is_an_error(self):
         with self.assertRaises(SystemExit):
