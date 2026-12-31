@@ -7,10 +7,13 @@ import os
 from pathlib import Path
 import re
 
+import journal_read
+
 
 _PART = re.compile(r'(?:-s(\d+))?(?:-t(\d+)-\d+)?$')
 _KEPT = 8
 _SAID = 300
+KINDS = ('cached', 'cache_written', 'reasoning')  # None: the program did not say
 
 
 def runs_folder():
@@ -30,7 +33,19 @@ def _events(journal):
 
 def _tokens(usage):
     usage = usage or {}
-    return dict(input=usage.get('in') or 0, output=usage.get('out') or 0)
+    return dict(input=usage.get('in') or 0, output=usage.get('out') or 0,
+                **{kind: usage.get(kind) for kind in KINDS})
+
+
+def _spent(folder, session, event):
+    """The tokens of one end. A journal from before the kinds were kept is completed from the record of the run."""
+    usage = event.get('usage') or {}
+    if usage.get('final') and not usage.keys() & set(KINDS):
+        try:
+            usage = {**journal_read.spent(folder / session['run'])['usage'], **usage}
+        except (OSError, AttributeError, KeyError, TypeError, ValueError):
+            pass  # the record is gone or damaged: the kinds stay unknown
+    return _tokens(usage)
 
 
 def read_journal(journal):
@@ -42,7 +57,7 @@ def read_journal(journal):
         if 'at' in event:
             times.append(event['at'])
         if event.get('event') == 'start':
-            item = dict(at=event['at'], role=role, agent=event.get('program') != 'command',
+            item = dict(at=event['at'], run=event.get('run'), role=role, agent=event.get('program') != 'command',
                         model=event.get('model') or '', outcome='no-end', seconds=None, **_tokens(None))
             sessions.append(item)
             active[role] = by_run[event.get('run')] = item
@@ -55,7 +70,8 @@ def read_journal(journal):
             active[role]['outcome'] = event.get('outcome') or ''
             if 'sec' in event or 'usage' in event:
                 # A later end without a measure tells about the step, not about this session.
-                active.pop(role).update(seconds=event.get('sec'), **_tokens(event.get('usage')))
+                item = active.pop(role)
+                item.update(seconds=event.get('sec'), **_spent(journal.parent, item, event))
     return sessions, times
 
 

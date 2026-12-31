@@ -14,6 +14,8 @@ from unittest import mock
 FACTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FACTORY))
 import effort
+import journal_read
+import place
 import review
 
 TIMES = dict(introduced='works', exposed='unreachable', existing='fails the same way', unknown='does not start')
@@ -636,6 +638,64 @@ runpy.run_path('order.py', run_name='__main__')
         self.record(self.version('checked'), finding('F', 'critical'))
         done = self.ask_door('acceptor')
         self.assertEqual((done.returncode, done.stdout.strip()), (9, "DOOR 'AGREED WORDS'"), done.stderr)
+
+    def recorded(self, *lines):
+        folder = self.run_dir / 'session'
+        folder.mkdir(exist_ok=True)
+        (folder / 'events.jsonl').write_text(''.join(json.dumps(
+            {'at': '1', 'event': 'output', 'from': 'program', 'line': json.dumps(line)}) + '\n' for line in lines))
+        both = journal_read.read(folder)['spent'], journal_read.spent(folder)
+        self.assertEqual(*both)  # a new run and an old one are counted alike
+        return both[0]
+
+    def test_kinds_of_tokens_are_kept_apart_and_unnamed_ones_stay_unknown(self):
+        self.assertEqual(self.recorded(
+            {'type': 'system', 'subtype': 'init', 'model': 'm-1', 'claude_code_version': '9.9'},
+            {'type': 'result', 'result': 'x', 'usage': {
+                'input_tokens': 1, 'cache_read_input_tokens': 20, 'cache_creation_input_tokens': 300,
+                'output_tokens': 7, 'output_tokens_details': {'thinking_tokens': 0}}}),
+            {'named': 'm-1', 'program_version': '9.9', 'usage': {
+                'in': 321, 'out': 7, 'cached': 20, 'cache_written': 300, 'reasoning': 0, 'final': True}})
+        self.assertEqual(self.recorded({'type': 'turn.completed', 'usage': {
+            'input_tokens': 50, 'cached_input_tokens': 40, 'output_tokens': 5}}),
+            {'usage': {'in': 50, 'out': 5, 'cached': 40, 'final': True}})
+
+    def test_a_run_that_was_cut_off_keeps_the_kinds_it_named(self):
+        message = lambda i, usage: json.dumps({'type': 'assistant', 'message': {'id': i, 'content': [], 'usage': usage}})
+        lines = [message('a', {'input_tokens': 1, 'cache_read_input_tokens': 10, 'output_tokens': 2}),
+                 message('b', {'input_tokens': 1, 'cache_read_input_tokens': 30, 'output_tokens': 2})]
+        (self.run_dir / 'events.jsonl').write_text(''.join(json.dumps(
+            {'at': '1', 'event': 'output', 'from': 'program', 'line': line}) + '\n' for line in lines))
+        self.assertEqual(journal_read.read(self.run_dir)['spent'],
+                         {'usage': {'in': 42, 'out': 4, 'cached': 40, 'final': False}})
+
+    def test_the_journal_says_why_a_role_starts(self):
+        started = dict(role='coder', event='start')
+        ended = lambda outcome: dict(role='coder', event='end', outcome=outcome)
+        cases = [
+            ([], 'first'),
+            ([dict(role='tester', event='start'), ended('refused')], 'first'),
+            ([started], 'retry'),
+            ([started, dict(role='coder', event='lost')], 'retry'),
+            ([started, dict(role='coder', event='lost'), ended('done')], 'retry'),
+            ([started, ended('broke'), ended('refused')], 'retry'),
+            ([started, ended('done'), dict(role='check', event='end', outcome='broke')], 'again'),
+            ([started, ended('refused-result')], 'again'),
+            ([started, ended('refused'), dict(role='coder', event='lost')], 'retry'),
+            ([started, ended('done'), ended('review-limit')], 'again'),
+            ([started, ended('broke'), started, ended('done')], 'again'),
+        ]
+        for events, expected in cases:
+            with self.subTest(events=events):
+                self.assertEqual(journal_read.cause(events, 'coder'), expected)
+
+    def test_the_factory_knows_its_version(self):
+        with mock.patch.object(place, 'F', self.home / 'v9.9.9' / 'factory'):
+            self.assertEqual(place.version(), 'v9.9.9')
+        with mock.patch.object(place, 'F', self.home / 'copy' / 'factory'):
+            self.assertEqual(place.version(), '')
+        self.assertEqual(place.version(), subprocess.check_output(
+            ['git', '-C', FACTORY, 'describe', '--tags', '--always', '--dirty'], text=True).strip())
 
     def ask_door(self, role, stale=''):
         """Start a role up to the door. STALE: a source the registered list of prompts knows with another content."""

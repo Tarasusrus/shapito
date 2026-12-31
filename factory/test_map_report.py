@@ -88,6 +88,40 @@ class RecordedWorkTests(unittest.TestCase):
         self.assertEqual([(s['outcome'], s['seconds']) for s in sessions],
                          [('old-tests', 8), ('stopped', None), ('no-end', None)])
 
+    def record(self, session, line):
+        folder = self.root / 'job' / session
+        folder.mkdir(parents=True)
+        (folder / 'events.jsonl').write_text(
+            json.dumps({'event': 'output', 'from': 'program', 'line': json.dumps(line)}) + '\n')
+
+    def kinds(self, session):
+        return [session[kind] for kind in ('input', 'output', 'cached', 'cache_written', 'reasoning')]
+
+    def test_an_old_journal_is_completed_from_the_record_and_not_changed(self):
+        journal = write_run(self.root, 'job', [
+            start(1, 'coder'), end(2, 'coder', sec=1, tokens=(100, 9)),
+            start(3, 'tester'), end(4, 'tester', sec=1, tokens=(50, 5))]) / 'journal.jsonl'
+        before = journal.read_bytes()
+        self.record('coder-1', {'type': 'turn.completed', 'usage': {
+            'input_tokens': 777, 'output_tokens': 7, 'cached_input_tokens': 80, 'reasoning_output_tokens': 0}})
+        sessions, _ = runs.read_journal(journal)
+        self.assertEqual([self.kinds(s) for s in sessions], [[100, 9, 80, None, 0], [50, 5, None, None, None]])
+        self.assertEqual(journal.read_bytes(), before)
+
+    def test_a_damaged_record_leaves_the_kinds_unknown(self):
+        write_run(self.root, 'job', [start(1, 'coder'), end(2, 'coder', sec=1, tokens=(100, 9))])
+        self.record('coder-1', {'type': 'result', 'usage': None})
+        sessions, _ = runs.read_journal(self.root / 'job' / 'journal.jsonl')
+        self.assertEqual(self.kinds(sessions[0]), [100, 9, None, None, None])
+
+    def test_what_the_journal_names_is_not_read_again(self):
+        write_run(self.root, 'job', [start(1, 'coder'), dict(event='end', at=2, role='coder', outcome='done', sec=1,
+                                     usage={'in': 9, 'out': 3, 'final': True, 'cached': 0})])
+        self.record('coder-1', {'type': 'turn.completed', 'usage': {
+            'input_tokens': 9, 'output_tokens': 3, 'cached_input_tokens': 5}})
+        sessions, _ = runs.read_journal(self.root / 'job' / 'journal.jsonl')
+        self.assertEqual(self.kinds(sessions[0]), [9, 3, 0, None, None])
+
     def test_only_works_on_this_project_come_newest_first(self):
         for number, (name, project) in enumerate([('a-1', '/p'), ('a-1-s1', '/p'), ('b-1', '/other'), ('c-1', '/p')]):
             run = write_run(self.root, name, [start(number + 1, 'coder')], project=project)

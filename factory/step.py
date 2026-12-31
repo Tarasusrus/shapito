@@ -144,11 +144,11 @@ if host and not plan and r['program'] == 'claude' and 'CLAUDE_CODE_OAUTH_TOKEN' 
 secrets = [os.environ[k] for k in ('CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_TOKEN', 'SHPT_TEST_SECRET') if os.environ.get(k)]
 for d in sorted(R.glob(f'[0-9]*-{role}')):  # a run whose factory died: say what it managed to do, once
     if trace.state(d) == 'lost' and not (d / 'reported').exists():
-        t = trace.read(d); log('lost', run=d.name, calls=[c['tool'] for c in t['calls']], usage=t['usage']); (d / 'reported').touch()
+        t = trace.read(d); log('lost', run=d.name, calls=[c['tool'] for c in t['calls']], **t['spent']); (d / 'reported').touch()
         old = json.load(open(d / 'run.json'))['containers']['agent']; shutil.rmtree(pathlib.Path('/private/tmp') / old, ignore_errors=True)
         subprocess.run([MSB, 'rm', '-f', old], capture_output=True, env={**os.environ, **place.MSB_ENV})
 t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
-log('start', run=keep.name, program=r['program'], model=r['model'], **({'depth': depth} if depth else {}), minutes=r['minutes'], granted=native,
+log('start', run=keep.name, cause=trace.cause(review.journal_of(R), role), **({'factory': v} if (v := place.version()) else {}), program=r['program'], model=r['model'], **({'depth': depth} if depth else {}), minutes=r['minutes'], granted=native,
     **({'prompts': sources.refs} if sources.refs else {}),
     **({'repair': repairs + 1} if role == 'coder' and completed else {}))
 menv = {**os.environ, **place.MSB_ENV}
@@ -159,17 +159,17 @@ p = subprocess.run([place.RECORDER], input=json.dumps(order), capture_output=Tru
 sec = round(time.time() - t0, 1); subprocess.run([MSB, 'rm', '-f', name], capture_output=True, env=menv)
 if p.returncode == 90: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr[-300:])
 if p.returncode == 91: shutil.rmtree(job); end(3, 'broke', sec=sec, why=p.stderr[-300:])
-t = trace.read(keep); calls, usage, text = t['calls'], t['usage'], t['text']
+t = trace.read(keep); calls, spent, text = t['calls'], t['spent'], t['text']
 if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='claude', windows=t['limits'])
 files = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file() and not f.is_symlink()}; shutil.rmtree(job)
-if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, usage=usage, why='the work contains a secret of the factory')
+if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, **spent, why='the work contains a secret of the factory')
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
 if not (keep / 'end.json').exists() and r.get('plans') and sec >= r['minutes'] * 60:  # it would hang again: the analyst must write another
     why = f"`{check}` did not end in {r['minutes']} minutes. Write a command that ends by itself."; judge('reject', why); end(5, 'check-failed', why=why, sec=sec)
 if not (keep / 'end.json').exists() and role in ('check', 'check-alone') and sec >= r['minutes'] * 60:  # the same work would hang again
     why = f"`{check}` did not end in {r['minutes']} minutes."; judge('reject', why); end(5, 'check-failed', version=git('rev-parse', '--short', 'HEAD').stdout.strip(), why=why, sec=sec)
-if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, usage=usage, why=f"the {r['minutes']} minutes were not enough" if sec >= r['minutes'] * 60 else 'the sandbox stopped before the agent finished')
-E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, usage=usage, text=text)
+if not (keep / 'end.json').exists(): end(3, 'broke', sec=sec, **spent, why=f"the {r['minutes']} minutes were not enough" if sec >= r['minutes'] * 60 else 'the sandbox stopped before the agent finished')
+E_ = json.load(open(keep / 'end.json')); info = dict(sec=sec, **spent, text=text)
 head = git('rev-parse', 'HEAD').stdout.strip()
 if r['program'] == 'command':
     tail = '\n'.join(e['line'] for e in trace.events(keep.parent) if e['event'] == 'output'); tail = re.sub(r'\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t -~\xa0-\U0010ffff]', '', tail)[-1500:]

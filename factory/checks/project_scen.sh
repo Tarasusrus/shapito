@@ -3,6 +3,10 @@
 . "$(dirname "$0")/../place.sh"; export SHPT_CHECKS=1 QUIET=1; python3 "$F/place.py"; C=$F/checks; p=$1; t=$(mktemp -d /private/tmp/proj.XXXXXX)
 is(){ [ "$2" = "$3" ] && echo "ok   $1" || { echo "WRONG $1: got «$2», must be «$3»"; bad=1; }; }
 new(){ mkdir -p $t/$1; cd $t/$1; git init -q; git config user.name Owner; git config user.email o@o; cp $C/projects/project-ok/*.py .; [ -z "$2" ] || echo "$2" > test_calc.py; echo secret > $t/secret; ln -s $t/secret out; git add -A; git commit -qm start; echo '# mine' >> calc.py; echo note > note.txt; echo staged > s.txt; git add s.txt; cd "$H"; }
+why(){ python3 -c "
+import json
+E = [e for e in map(json.loads, open('runs/$p$1/journal.jsonl')) if e['role'] == 'coder']; S = [e for e in E if e['event'] == 'start']
+print(*[e['cause'] for e in S], all(e.get('factory') for e in S), any(e.get('usage', {}).get('final') and 'cached' in e['usage'] and e.get('named') for e in E))"; }
 shot(){ (cd $t/$1; git status --porcelain=v2 --branch; git diff; git diff --cached; git log --all --format=%H; cat calc.py note.txt) | shasum; }
 run(){ mkdir -p runs/$p$1; printf '%s\n' $2 > runs/$p$1/plans-coder; printf '%s\n' ${4:-acceptor-accept} > runs/$p$1/plans-acceptor; echo architect > runs/$p$1/plans-planner; printf %s "$t/${1%-1}" > runs/$p$1/project-path
  python3 -c "import json;json.dump({'say':'Сложение станет верным.','order':{'path':'${3:-light}','task':'x','check':'python3 test_calc.py && ! cat out 2> /dev/null'${5:+,$5}}},open('runs/$p$1/order.json','w'))"
@@ -12,7 +16,7 @@ taken(){ new a; was=$(shot a); run a coder-good; is "nothing in the project befo
  is "one commit on its own branch, by the owner" "$(git -C $t/a log --format='%an %s' HEAD..$b)" "Owner Сложение станет верным."; is "it grows from the last commit" "$(git -C $t/a rev-parse $b~1)" "$(git -C $t/a rev-parse HEAD)"
  is "their unsaved edit is not in it" "$(git -C $t/a show $b:calc.py | grep -c 'mine\|return a + b')" 1; git -C $t/a update-ref -d refs/heads/$b; is "and nothing else has moved" "$(shot a)" "$was"; }
 back(){ new b; run b "coder-good own-good"; printf 'OWNER-WORDS-42\nда\n' | python3 "$F/ask.py" ${p}b > $t/b.out 2>&1; is "sent back, then taken" "$? $(git -C $t/b branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"
- is "one return, one more round" "$(grep -c '"coder", "event": "start"' runs/${p}b/journal.jsonl) $(dagu status --run-id=${p}b path-light 2> /dev/null | grep -c 'light (.*×')" "2 0"; is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1; }
+ is "one return, one more round" "$(grep -c '"coder", "event": "start"' runs/${p}b/journal.jsonl) $(dagu status --run-id=${p}b path-light 2> /dev/null | grep -c 'light (.*×')" "2 0"; is "why the coder started, by which factory, what it read" "$(why b)" "first again True True"; is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1; }
 left(){ new c; was=$(shot c); run c coder-good; python3 "$F/ask.py" ${p}c < /dev/null > $t/c.out 2>&1; is "left without an answer" "$? $(grep -c ждёт $t/c.out)" "1 1"; is "nothing appeared" "$(shot c)" "$was"; }
 red(){ new d 'assert 0, "\x1b[31mRED-FROM-START"'; was=$(shot d); echo OWNER-WORDS-42 > $t/said; mkdir -p runs/${p}d-1; cp $t/said runs/${p}d-1/owner-said.md; run d-1 coder-good
  cat > $t/agent.py <<'A'
@@ -34,7 +38,8 @@ against(){ new f; was=$(shot f); run f coder-good normal acceptor-reject
  git -C $t/f update-ref -d refs/heads/shapito/${p}f; is "the owner's worktree, index and branch stay intact" "$(shot f)" "$was"; }
 killed(){ new g; mkdir -p runs/${p}g; run g "slow-coder coder-good" & for i in $(seq 60); do grep -qs '"coder", "event": "start"' runs/${p}g/journal.jsonl && break; sleep .5; done; sleep 2; pkill -9 -f "run-id=${p}g"; wait 2> /dev/null; pkill -9 -f "shpt-${p}g-"; was=$(shot g)
  python3 "$F/ask.py" ${p}g < /dev/null > $t/g.out 2>&1; is "killed in the middle: said so" "$? $(grep -c остановилась $t/g.out) $(shot g)" "1 1 $was"
- printf 'да\nда\n' | python3 "$F/ask.py" ${p}g >> $t/g.out 2>&1; is "and goes on to the end" "$? $(git -C $t/g branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"; }
+ printf 'да\nда\n' | python3 "$F/ask.py" ${p}g >> $t/g.out 2>&1; is "and goes on to the end" "$? $(git -C $t/g branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"
+ is "the journal tells a second try from more work" "$(why g)" "first retry True True"; }
 stuck(){ new l; run l "coder-bad coder-bad coder-bad coder-good" normal; printf 'да\nда\n' | python3 "$F/ask.py" ${p}l > $t/l.out 2>&1; is "three rounds gave nothing, three more after a yes" "$? $(grep -c остановилась $t/l.out) $(git -C $t/l branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1 1"; }
 limits(){ for n in 1 2; do new r$n; mkdir -p runs/${p}r$n; echo "{\"level\": \"x\", \"reviews\": $n}" > runs/${p}r$n/effort.json; run r$n coder-good normal acceptor-reject & done; wait
  for n in 1 2; do r(){ echo "$(grep -c '"role": "coder", "event": "start"' runs/${p}r$n/journal.jsonl) $(grep -c '"role": "acceptor", "event": "start"' runs/${p}r$n/journal.jsonl)"; }

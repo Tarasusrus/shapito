@@ -15,7 +15,7 @@
   "factory/place.sh": ["RUN", "PROCESS"],
   "factory/go.sh": ["WORK", "PAPER", "PART"],
   "factory/verdict.sh": ["review", "WORK", "PAPER", "PART"],
-  "factory/journal_read.py": ["RUN"],
+  "factory/journal_read.py": ["RUN", "map"],
   "factory/tools.json": ["ROLE", "paths"],
   "factory/guest/": ["RUN"],
   "factory/guest/mcp.py": ["review", "roles", "instruments", "breach", "paths"],

@@ -4,6 +4,10 @@ F = pathlib.Path(__file__).resolve().parent
 H = pathlib.Path(os.environ.get('SHAPITO_HOME') or '~/.shapito/factory').expanduser().resolve()
 RUNS, ORDERS, MSB, RECORDER = H / 'runs', H / 'orders', H / 'bin/msb', H / 'bin/recorder'
 MSB_ENV = {'MSB_HOME': str(H / 'msb')}
+def version():
+    """Which factory this is: an installed one lies in a folder named after its release, a checkout says it by git. Nothing if neither does."""
+    if not (F.parent / '.git').exists(): return F.parent.name if re.match(r'v\d', F.parent.name) else ''
+    return subprocess.run(['git', '-C', F, 'describe', '--tags', '--always', '--dirty'], capture_output=True, text=True).stdout.strip()
 def archive_passports(project, *args):
     """Run the document worker for one project copy, before handing it onward."""
     if not os.path.lexists(project / '.sdd'):
