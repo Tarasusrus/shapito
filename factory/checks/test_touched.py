@@ -13,6 +13,7 @@ for x in known: assert x == '.beads/' or any(f.startswith(x) for f in files), f'
 assert touched.choose(['factory/new.py', 'README.md'])[0] == ['all']  # a stranger
 assert touched.choose(['README.md']) == ([], ['README.md: nothing to run'])
 assert touched.sets('.beads/issues.jsonl') == []
+assert touched.choose(['factory/checks/test_review.py'])[0] == ['choice', 'review']  # a scenario may name a file the table does not send to it
 assert touched.choose(['factory/setup.sh']) == ([], ['factory/setup.sh: NO SET CHECKS IT'])  # said aloud, not passed over
 assert touched.sets('shapito/help.go') == ['go'] and 'spec' in touched.sets('shapito/main.go')  # the longest beginning wins
 # a set added to run.sh or changed there runs alone, what all sets stand on asks for all
@@ -22,7 +23,7 @@ assert L('one a x; one a y;', 'one a y;') == L('one a x; one a y;', 'one a z; on
 assert L('one a x; wait; one b y; one c z;', 'one a x; one b y; wait; one c z;') == ['choice', 'b']  # moved
 assert L('# x\nexport A;\none a x;', '# x export A;\none a x;') is None and L('w\none a x;', 'w\none b y;\none a x;') == ['choice', 'b']  # lines count
 assert L(run, run.replace('export QUIET=1', 'export QUIET=2')) is None and L(run, run.replace('"$@" >', '"$@" x >')) is None
-assert touched.choose([touched.RUN, 'README.md'], ['fresh'])[0] == ['fresh'] and touched.choose([touched.RUN])[0] == ['all']
+assert touched.choose([touched.RUN, 'README.md'], ['fresh'])[0] == ['choice', 'fresh'] and touched.choose([touched.RUN])[0] == ['all']
 # a scenario that names a file of the factory must be asked for by that file, by one of the sets it is cut into
 scripts = {n: re.findall(r'\$C/([a-z_]+\.(?:sh|py))', l)[0] for n, l in re.findall(r'\bone ([a-z][a-z0-9-]*) ([^;]*\$C/[^;]*)', run)}
 for n, script in scripts.items():

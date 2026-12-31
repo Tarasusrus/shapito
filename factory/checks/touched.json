@@ -40,7 +40,7 @@
   "factory/prompt.py": ["PROMPT"],
   "factory/prompt-sources.md": ["PROMPT"],
   "factory/rules.py": ["rules", "breach", "roles"],
-  "factory/tongue.py": ["tongue", "TALK", "PAPER", "PART"],
+  "factory/tongue.py": ["review", "tongue", "TALK", "PAPER", "PART"],
   "factory/papers.py": ["PAPER", "PART"],
   "factory/plan.py": ["PAPER", "PART"],
   "factory/order.py": ["review", "door", "project", "PART"],

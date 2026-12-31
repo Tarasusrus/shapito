@@ -1,6 +1,6 @@
 """Which sets of checks does a change concern? touched.py [REF] : prints their names, one a line, and says on stderr which file asked for which.
 The change is everything that differs from the last common version with REF (origin/main), committed or not. The links are in touched.json:
-the longest beginning of a path wins, a file nobody knows asks for all. In run.sh a set that was added or changed asks only for itself."""
+the longest beginning of a path wins, a file nobody knows asks for all. In run.sh a set that was added or changed asks only for itself. `choice` goes with every other set."""
 import json, pathlib, re, subprocess, sys
 C = pathlib.Path(__file__).resolve().parent; TOP = C.parent.parent; T = json.loads((C / 'touched.json').read_text())
 def flat(names): return [y for x in names for y in (flat(T['groups'][x]) if x in T['groups'] else [x])]
@@ -25,7 +25,8 @@ def choose(files, own=None):
     for f in files:
         s = own if f == RUN and own is not None else sets(f); names += ['all'] if s is None else s
         told.append(f'{f}: ' + ('unknown, so everything' if s is None else ' '.join(s) or ('NO SET CHECKS IT' if any(f.startswith(x) for x in T['unchecked']) else 'nothing to run')))
-    return (['all'] if 'all' in names else list(dict.fromkeys(names))), told
+    # choice takes a second and says whether the table still knows what the scenarios stand on: any change of them may make it wrong
+    return (['all'] if 'all' in names else list(dict.fromkeys(['choice', *names] if names else []))), told
 if __name__ == '__main__':
     try:
         ref = sys.argv[1] if len(sys.argv) > 1 else 'origin/main'; files = changed(ref)
