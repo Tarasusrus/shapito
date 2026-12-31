@@ -13,12 +13,41 @@ def inspect_passports(project):
     if result.stdout:
         print(result.stdout, end='', flush=True)
 
-def ask(q, left=None):
-    """left: what to say if nobody answers, when that is no loss."""
+def line(q):
+    """What the owner typed; None if nobody is there."""
     print(q, flush=True)
     b = b''  # byte by byte: what comes after this line belongs to the talk
     while (c := os.read(0, 1)) not in (b'', b'\n'): b += c
-    if c or b: return b.decode(errors='replace').strip()
+    return b.decode(errors='replace').strip() if c or b else None
+def note(run, kind, **k):
+    """A word of the owner about the work, for the statistics. The factory does nothing with it."""
+    with open(place.RUNS / run / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner', 'event': kind, **k}, ensure_ascii=False) + '\n')
+def pick(q, names):
+    """One of the names by its number. Other words are kept as they are, silence is no answer."""
+    a = line(q)
+    return {} if not a else {'as': names[int(a) - 1]} if a in map(str, range(1, len(names) + 1)) else {'said': a}
+CAUSES = ('code', 'tests', 'order', 'environment', 'changed-mind'); HARMS = ('minor', 'major', 'critical')
+def why_back(run, number):
+    """The words are already on their way: nothing here can hold them up."""
+    for _ in range(60):  # the process reads them first: whoever closes the window at the question has lost nothing
+        if sum(e['event'] == 'returned' for e in events(run)) >= number: break
+        time.sleep(.5)
+    p = pick('Передал. Что было не так? 1 – код, 2 – тесты, 3 – задание, 4 – окружение, 5 – теперь хочу иначе. Не знаешь – просто Enter.', CAUSES)
+    if p: note(run, 'return-cause', number=number, **p)
+    return bool(p)
+def broke_later(run):
+    a = line('Потом в этой работе что-то сломалось? Ответь «да», если сломалось. Если нет – просто Enter.')
+    if not a or not yes(a): return  # only a plain yes: any other words may mean that all is well
+    a = line('Что именно?')
+    if not a: return
+    note(run, 'escaped', why=a)  # before the next question: the window may be closed there
+    if p := pick('Насколько это серьёзно? 1 – мелочь, 2 – мешает работать, 3 – потеря денег, данных или доступа. Не знаешь – просто Enter.', HARMS): note(run, 'escaped-harm', **p)
+    print('Записал. Исправить это можно новой работой: shapito do')
+def ask(q, left=None):
+    """left: what to say if nobody answers, when that is no loss."""
+    global untouched
+    a = line(q); untouched = False
+    if a is not None: return a
     if left is not None: print(left); sys.exit()
     sys.exit('Разговор прервался. Работа ' + (run and f'ждёт тебя: shapito do {run}' or 'не начата.'))
 def yes(a): return a.lower().rstrip('.!').strip() == 'да'
@@ -57,7 +86,7 @@ def told(run):
     if not accepted(run): print(f"\nПроверка проекта прошла, но второй агент {'не смог решить, годится ли работа' if verdict(run) == 'undecided' else 'работу НЕ принял'}:\n" + (a.get('owner') or a.get('text', ''))[:1500])
     else: print('\nПроверил другой агент:\n' + (a.get('owner') or a['text'])[:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
     older(run)
-    u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((e[-1]['at'] - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
+    u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((max(x['at'] for x in e if x['role'] != 'owner') - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
 def aside(run):
     if (place.RUNS / run / 'set-aside').exists(): print('\nПоследняя правка не удалась. Показываю версию до неё, её видел второй агент.')
 def paper(run):
@@ -109,7 +138,7 @@ def question():
     name, i = run.rsplit('-', 1); i = int(i)
     if not order(name, i + 1).exists(): talk(order(name, i + 1), '--after', order(name, i), q)
     return True
-run = None
+run = None; untouched = len(sys.argv) > 1  # the owner came back to a work and nothing was left to decide in it
 if len(sys.argv) > 1:
     run = sys.argv[1]; name = run.rsplit('-', 1)[0]
     if '/' in run or not (place.RUNS / run / 'project-path').exists(): sys.exit('Такой работы нет.')
@@ -141,13 +170,16 @@ while True:
     if (R / 'delivered').exists() and (spec or story):
         n = plan.following(run); print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.' + (' Это требования, кода в ней нет.' if spec else ' Это была последняя часть.' if not n else ''), flush=True)
         if story: remarks(run)
-        if not n: sys.exit()
+        if not n:
+            if story and untouched: broke_later(run)
+            sys.exit()
         if (place.RUNS / n / 'order.json').exists(): run = n; continue
         if not yes(ask('Разделить их на части и подготовить первую? Ответь «да» или закрой окно.' if spec else 'Подготовить следующую часть? Ответь «да» или закрой окно.', f'Продолжить потом: shapito do {run}')): sys.exit()
         begin(n); continue
     if (R / 'delivered').exists():
         print(f'Готово. Результат в ветке {(R / "delivered").read_text()}.')
         remarks(run)
+        if untouched: broke_later(run)
         sys.exit()
     if s != 'waiting' and story and (R / 'question.md').exists():
         q = (R / 'question.md').read_text().strip(); a = ask(f'\nАгентам нужен твой ответ:\n{q}')
@@ -182,9 +214,10 @@ while True:
     elif story: part(run); a = ask('\nНачинать? Ответь «да» или скажи, что не так.' if step == 'begin' else f'\nОтветь «да», чтобы {say}.')
     else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы {say}.')
     if not a: continue
-    was = len(events(run)); eng = subprocess.Popen(['dagu', 'scheduler'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    was = len(events(run)); times = sum(e['event'] == 'returned' for e in events(run)); eng = subprocess.Popen(['dagu', 'scheduler'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         p = dagu('human-task', 'complete', dag, '-r', run, '--step', step) if yes(a) else dagu('human-task', 'push-back', dag, '-r', run, '--step', step, '--input', 'why=' + a)
         if p.returncode: sys.exit('Не смог передать ответ: ' + p.stderr[-400:])
+        if not yes(a) and step == 'owner' and not spec: was += why_back(run, times + 1)  # a line of ours is not news from the factory
         print('Возвращаю в работу.' if not yes(a) else 'Пишу требования, это несколько минут.' if step == 'goal' else f'Делаю. Окно можно закрыть, вернуться: shapito do {run}' if step == 'begin' else 'Принимаю.', flush=True); wait(run, dag, was)
     finally: eng.terminate(); eng.wait()

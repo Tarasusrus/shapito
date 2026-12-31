@@ -7,6 +7,9 @@ why(){ python3 -c "
 import json
 E = [e for e in map(json.loads, open('runs/$p$1/journal.jsonl')) if e['role'] == 'coder']; S = [e for e in E if e['event'] == 'start']
 print(*[e['cause'] for e in S], all(e.get('factory') for e in S), any(e.get('usage', {}).get('final') and 'cached' in e['usage'] and e.get('named') for e in E))"; }
+said(){ python3 -c "
+import json
+print([{k: e[k] for k in e if k not in ('at', 'role', 'event')} for e in map(json.loads, open('runs/$p$1/journal.jsonl')) if e['event'] == '$2'])"; }
 shot(){ (cd $t/$1; git status --porcelain=v2 --branch; git diff; git diff --cached; git log --all --format=%H; cat calc.py note.txt) | shasum; }
 run(){ mkdir -p runs/$p$1; printf '%s\n' $2 > runs/$p$1/plans-coder; printf '%s\n' ${4:-acceptor-accept} > runs/$p$1/plans-acceptor; echo architect > runs/$p$1/plans-planner; printf %s "$t/${1%-1}" > runs/$p$1/project-path
  python3 -c "import json;json.dump({'say':'Сложение станет верным.','order':{'path':'${3:-light}','task':'x','check':'python3 test_calc.py && ! cat out 2> /dev/null'${5:+,$5}}},open('runs/$p$1/order.json','w'))"
@@ -15,8 +18,11 @@ taken(){ new a; was=$(shot a); run a coder-good; is "nothing in the project befo
  printf 'да\n' | python3 "$F/ask.py" ${p}a > $t/a.out 2>&1; is "taken" "$?" 0; b=shapito/${p}a
  is "one commit on its own branch, by the owner" "$(git -C $t/a log --format='%an %s' HEAD..$b)" "Owner Сложение станет верным."; is "it grows from the last commit" "$(git -C $t/a rev-parse $b~1)" "$(git -C $t/a rev-parse HEAD)"
  is "their unsaved edit is not in it" "$(git -C $t/a show $b:calc.py | grep -c 'mine\|return a + b')" 1; git -C $t/a update-ref -d refs/heads/$b; is "and nothing else has moved" "$(shot a)" "$was"; }
-back(){ new b; run b "coder-good own-good"; printf 'OWNER-WORDS-42\nда\n' | python3 "$F/ask.py" ${p}b > $t/b.out 2>&1; is "sent back, then taken" "$? $(git -C $t/b branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"
- is "one return, one more round" "$(grep -c '"coder", "event": "start"' runs/${p}b/journal.jsonl) $(dagu status --run-id=${p}b path-light 2> /dev/null | grep -c 'light (.*×')" "2 0"; is "why the coder started, by which factory, what it read" "$(why b)" "first again True True"; is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1; }
+back(){ new b; run b "coder-good own-good"; printf 'OWNER-WORDS-42\n2\nда\n' | python3 "$F/ask.py" ${p}b > $t/b.out 2>&1; is "sent back, then taken" "$? $(git -C $t/b branch --list 'shapito/*' | wc -l | tr -d ' ')" "0 1"
+ is "one return, one more round" "$(grep -c '"coder", "event": "start"' runs/${p}b/journal.jsonl) $(dagu status --run-id=${p}b path-light 2> /dev/null | grep -c 'light (.*×')" "2 0"; is "why the coder started, by which factory, what it read" "$(why b)" "first again True True"; is "the words reached the coder" "$(grep -l OWNER-WORDS-42 runs/${p}b/*-coder/brief.md | wc -l | tr -d ' ')" 1
+ is "the cause is kept, right after the yes nobody asks what broke" "$(said b return-cause) $(grep -c 'Потом в этой' $t/b.out)" "[{'number': 1, 'as': 'tests'}] 0"; was=$(shasum < runs/${p}b/journal.jsonl)
+ later(){ printf "$1" | python3 "$F/ask.py" ${p}b >> $t/b.out 2>&1; echo $?; }; is "back to a taken work: Enter, other words, a bare yes or nobody write nothing" "$(later '\n') $(later 'нет, всё работает\n') $(later 'да\n\n') $(later '') $(shasum < runs/${p}b/journal.jsonl)" "0 0 0 0 $was"
+ is "what broke later is kept, however serious" "$(later 'да\nLATER-42\n3\n') $(later 'да\nLATER-43\n') $(said b escaped) $(said b escaped-harm)" "0 0 [{'why': 'LATER-42'}, {'why': 'LATER-43'}] [{'as': 'critical'}]"; }
 left(){ new c; was=$(shot c); run c coder-good; python3 "$F/ask.py" ${p}c < /dev/null > $t/c.out 2>&1; is "left without an answer" "$? $(grep -c ждёт $t/c.out)" "1 1"; is "nothing appeared" "$(shot c)" "$was"; }
 red(){ new d 'assert 0, "\x1b[31mRED-FROM-START"'; was=$(shot d); echo OWNER-WORDS-42 > $t/said; mkdir -p runs/${p}d-1; cp $t/said runs/${p}d-1/owner-said.md; run d-1 coder-good
  cat > $t/agent.py <<'A'
@@ -44,12 +50,12 @@ stuck(){ new l; run l "coder-bad coder-bad coder-bad coder-good" normal; printf 
 limits(){ for n in 1 2; do new r$n; mkdir -p runs/${p}r$n; echo "{\"level\": \"x\", \"reviews\": $n}" > runs/${p}r$n/effort.json; run r$n coder-good normal acceptor-reject & done; wait
  for n in 1 2; do r(){ echo "$(grep -c '"role": "coder", "event": "start"' runs/${p}r$n/journal.jsonl) $(grep -c '"role": "acceptor", "event": "start"' runs/${p}r$n/journal.jsonl)"; }
   is "a limit of $n: the author works, $n review(s), then the owner" "$(r) $(python3 "$F/ask.py" ${p}r$n < /dev/null 2>&1 | grep -c 'взять как есть') $(git -C $t/r$n branch --list 'shapito/*' | wc -l | tr -d ' ')" "$n $n 1 0"
-  is "words at a limit of $n buy one more round" "$(printf 'WORDS\nда\n' | python3 "$F/ask.py" ${p}r$n > $t/r$n.out 2>&1; echo $?) $(r)" "0 $((n+1)) $((n+1))"; done; }
+  is "words at a limit of $n buy one more round" "$(printf 'WORDS\n\nда\n' | python3 "$F/ask.py" ${p}r$n > $t/r$n.out 2>&1; echo $?) $(r)" "0 $((n+1)) $((n+1))"; done; }
 silent(){ new n; run n coder-good normal "$(printf 'acceptor-silent\nacceptor-silent\nacceptor-silent\nacceptor-accept')"; n(){ echo "$(grep -c '"role": "acceptor", "event": "start"' runs/${p}n/journal.jsonl) $(grep -c '"role": "coder", "event": "start"' runs/${p}n/journal.jsonl)"; }
  is "a reviewer that broke three times is not started again without a yes" "$(printf '' | python3 "$F/ask.py" ${p}n > $t/n.out 2>&1; echo $?) $(grep -c 'не смог проверить' $t/n.out) $(n)" "1 1 3 1"
  is "after a yes the same version is reviewed, the work is not done again" "$(printf 'да\nда\n' | python3 "$F/ask.py" ${p}n >> $t/n.out 2>&1; echo $?) $(n)" "0 4 1"; }
 heavier(){ new o; run o "coder-bad coder-bad coder-bad coder-good" light; o(){ grep -c '"role": "acceptor", "event": "start"' runs/${p}o/journal.jsonl; }; was=$(o)
- is "a light work that needed the reviewer keeps it after the owner's words" "$was $(printf 'WORDS\nда\n' | python3 "$F/ask.py" ${p}o > $t/o.out 2>&1; echo $?) $(o)" "1 0 2"; }
+ is "a light work that needed the reviewer keeps it after the owner's words" "$was $(printf 'WORDS\n9 not a number\nда\n' | python3 "$F/ask.py" ${p}o > $t/o.out 2>&1; echo $?) $(o) $(said o return-cause)" "1 0 2 [{'number': 1, 'said': '9 not a number'}]"; }
 two(){ new h; run h coder-good & sleep 1; ln -s h $t/i; run i coder-good & wait
  for x in h i; do printf 'да\n' | python3 "$F/ask.py" $p$x > $t/$x.out 2>&1 & done; wait; is "two works in one project at once" "$(git -C $t/h branch --list 'shapito/*' | wc -l | tr -d ' ')" 2; }
 login(){ new k; mkdir -p $t/no $t/codex; printf '#!/bin/sh\nexit 44\n' > $t/no/security; printf '#!/bin/sh\nexit 0\n' > $t/no/yes; chmod +x $t/no/*; mkdir $t/yes; mv $t/no/yes $t/yes/security

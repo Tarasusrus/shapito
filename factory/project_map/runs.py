@@ -13,7 +13,7 @@ import journal_read
 _PART = re.compile(r'(?:-s(\d+))?(?:-t(\d+)-\d+)?$')
 _KEPT = 8
 _SAID = 300
-LATER = ('accepted', 'took-against')  # the owner answers when they like: that is not the time of the work
+LATER = ('accepted', 'took-against', 'return-cause', 'escaped', 'escaped-harm')  # the owner answers when they like: that is not the time of the work
 KINDS = ('cached', 'cache_written', 'reasoning')  # None: the program did not say
 
 
