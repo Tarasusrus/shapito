@@ -116,6 +116,8 @@ What is not known is left out, never written as zero.
 The owner answers when they like, so the last three and `took-against` do not
 count as time of the work. Runs from before these fields are completed when they
 are read, from the record of the program; their journals are not changed.
+A work that waited for its owner during an update is finished by the version that
+began it: it may have no `accepted`, and only its branch shows that it was taken.
 
 A review is an answer of the acceptor and a repair is a result of the coder; a
 launch that broke is neither. When a work has used up its reviews, nothing is
