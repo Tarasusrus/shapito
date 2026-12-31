@@ -100,6 +100,23 @@ vendor is refused, so the one who checks never comes from the vendor of the one
 who wrote. A return does not raise the model or the depth.
 The journal names the model at every start, and the depth when the row sets one.
 
+### What the journal keeps for statistics
+
+What is not known is left out, never written as zero.
+
+| Event | What it says |
+|---|---|
+| `order` | `rated`: the kind, size and `undo` expected before the start, and which model and instruction said so |
+| `start` | `cause`: `first`, `retry` after a run that gave no answer, `again` after one that did; `factory`: its version |
+| `end`, `lost` | `usage`: `in` and `out` in all, of them `cached`, `cache_written`, `reasoning`; `named`, `program_version`: what the program calls itself |
+| `return-cause` | why the owner sent the work back: `as` one of the causes, or `said` in their words; `number` of the return |
+| `accepted` | who took which version against which verdict, and its `size` without documents. The last one counts |
+| `escaped`, `escaped-harm` | what broke after the work was taken, and how bad it is |
+
+The owner answers when they like, so the last three and `took-against` do not
+count as time of the work. Runs from before these fields are completed when they
+are read, from the record of the program; their journals are not changed.
+
 A review is an answer of the acceptor and a repair is a result of the coder; a
 launch that broke is neither. When a work has used up its reviews, nothing is
 saved until the owner answers. They see the last version the acceptor saw; a
