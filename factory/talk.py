@@ -31,7 +31,9 @@ import time
 import unicodedata
 
 REQUIRED = ("task", "for_whom", "done_when", "check", "if_wrong", "importance", "urgency", "path", "why")
-OPTIONAL = ("lowered", "red", "stakes")  # red: why the check cannot pass before the work is done;
+RATING = {"kind": ("fix", "feature", "refactor", "tests", "docs", "other"), "size": ("small", "medium", "large"),
+          "undo": ("easy", "hard")}  # what is expected of the work, to be compared with what came out; it decides nothing
+OPTIONAL = ("lowered", "red", "stakes", *RATING)  # red: why the check cannot pass before the work is done;
 # stakes: how strictly what is built from the requirements will be checked, for the path "spec"
 PATHS = ("strict", "answer", "normal", "light", "spec")
 STRENGTH = {"light": 1, "normal": 2, "strict": 3}  # "answer" is outside the scale
@@ -113,6 +115,9 @@ def order_problem(order, offered):
         return "path", "path"
     if "stakes" in order and (not isinstance(order["stakes"], str) or order["stakes"] not in STRENGTH):
         return "stakes", "stakes"
+    for field, values in RATING.items():
+        if field in order and order[field] not in values:
+            return "rating", field
     top = strongest(offered)
     # "spec" builds nothing yet: what counts is how strictly it will be built. Orders from before `stakes` do not say it.
     # "answer" needs a reason exactly where "light" does.
@@ -142,6 +147,7 @@ FOR_AGENT = {
                + ", and optionally " + ", ".join(OPTIONAL) + ".",
     "path": '"path" must be exactly one of: ' + ", ".join(PATHS) + ".",
     "stakes": 'An order with the path "spec" needs "stakes", exactly one of: ' + ", ".join(STRENGTH) + ".",
+    "rating": 'The order needs "{field}", exactly one of: {values}.',
     "weaker": 'The path (for "spec" its "stakes") of the order is weaker than "{top}", which was already offered to the owner. '
               'Either offer "{top}" or say in the field "lowered" why the owner wanted less.',
     "english": '"{field}" is read by the agents only: write it in English, words of the product in quotes. '
@@ -173,6 +179,7 @@ FOR_OWNER = {
     "encoding": UNREADABLE,
     "path": UNREADABLE,
     "stakes": UNREADABLE,
+    "rating": "В заказе не удаётся прочитать, какой работы ждать. Оформи заказ заново.",
     "unknown": "В заказе есть лишняя запись, которую я не понимаю. Оформи заказ заново.",
     "weaker": "Проверка в заказе слабее, чем предлагалось раньше, а причина не записана. "
               "Почему достаточно более слабой проверки?",
@@ -181,7 +188,7 @@ PROMPT = "Ответь «да», если согласен, или напиши,
 
 
 def for_agent(code, field=None, offered=()):
-    text = FOR_AGENT[code].format(field=field, top=strongest(offered))
+    text = FOR_AGENT[code].format(field=field, top=strongest(offered), values=", ".join(RATING.get(field, ())))
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
@@ -221,7 +228,7 @@ def call_agent(turns, offered):
         answer = json.loads(output.decode("utf-8"))
     except (ValueError, RecursionError):
         return None, "The output was not one JSON object in UTF-8. Print the object and nothing else."
-    if not isinstance(answer, dict) or set(answer) not in ({"ask"}, {"say", "order"}):
+    if not isinstance(answer, dict) or set(answer) - {"by"} not in ({"ask"}, {"say", "order"}):
         return None, 'The answer must be a JSON object: either {"ask": "..."} or ' \
                      '{"say": "...", "order": {...}}, with no other keys.'
     field = "ask" if "ask" in answer else "say"
@@ -233,6 +240,8 @@ def call_agent(turns, offered):
         problem = order_problem(answer["order"], offered)
         if not problem and answer["order"]["path"] == "spec" and "stakes" not in answer["order"]:
             problem = "stakes", "stakes"  # asked of new orders only
+        if not problem:
+            problem = next((("rating", field) for field in RATING if field not in answer["order"]), None)  # these too
         if problem:
             return None, for_agent(*problem, offered)
         for name, text in answer["order"].items():
@@ -368,7 +377,7 @@ def talk(path, old=None, question=None):
             if answer and "order" in answer and is_yes(line):
                 order, say = answer["order"], answer["say"]
                 return finish(path, {
-                    "order": order, "say": say, "turns": turns, "offered": offered,
+                    "order": order, "say": say, "turns": turns, "offered": offered, **({"by": answer["by"]} if "by" in answer else {}),
                     "approved": {"at": time.time(), "words": line, "digest": digest(order, say)}})
         owner_next = True
         while True:

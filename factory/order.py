@@ -42,7 +42,7 @@ if __name__ == '__main__':
     if R.exists(): sys.exit(f'{run} was already used')
     effort.table()  # a broken one must not use up the order
     R.mkdir(parents=True); shutil.copy(f, R / 'order.json'); w = json.loads((R / 'order.json').read_text()); (R / 'project-path').write_text(str(pathlib.Path(project).resolve()))
-    with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner' if 'approved' in w else 'shapito', 'event': 'order', 'path': o['path'], 'why': o['why'], 'lowered': o.get('lowered', ''), **({'spec': w['spec']} if 'approved' not in w else {'offered': w['offered'], 'said': w['say'], 'words': w['approved']['words'], 'digest': w['approved']['digest']})}, ensure_ascii=False) + '\n')
+    with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner' if 'approved' in w else 'shapito', 'event': 'order', 'path': o['path'], 'why': o['why'], 'lowered': o.get('lowered', ''), **({'spec': w['spec']} if 'approved' not in w else {**({'rated': {**rated, **({'by': w['by']} if w.get('by') else {})}} if (rated := {k: o[k] for k in talk.RATING if k in o}) else {}), 'offered': w['offered'], 'said': w['say'], 'words': w['approved']['words'], 'digest': w['approved']['digest']})}, ensure_ascii=False) + '\n')
     effort.settle(R, o)
     place.dags(); env = {**os.environ, 'DAGU_HOME': str(place.H / 'dagu')}
     with open(place.RUNS / f'{run}.log', 'w') as log: rc = subprocess.run(['dagu', 'start', f'--run-id={run}', dag, '--', f'RUN={run}', 'FAKE=0', 'TASK=' + text(o), 'BASE=' + str(pathlib.Path(project).resolve())], stdout=log, stderr=log, env=env).returncode

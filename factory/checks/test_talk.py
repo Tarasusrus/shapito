@@ -39,7 +39,7 @@ PROMPT = "Ответь «да», если согласен, или напиши,
 def order(path="normal", **more):
     fields = dict(task="Make a report", for_whom="an accountant", done_when="the file opens",
                   check="python3 test_x.py", if_wrong="wrong taxes", importance="high", urgency="by Friday",
-                  path=path, why="money")
+                  path=path, why="money", kind="feature", size="small", undo="easy")
     fields.update(more)
     return fields
 
@@ -389,8 +389,9 @@ class Check(Base):
                 self.refused()
         for part in ("order", "approved"):
             for key in self.good[part]:
-                self.altered(lambda v: v[part].pop(key))
-                self.refused()
+                if key not in talk.RATING:  # an order from before it is still an order
+                    self.altered(lambda v: v[part].pop(key))
+                    self.refused()
                 for wrong in (None, "", " ", [], {}, ["light"], "\ud800", True):
                     self.altered(lambda v: v[part].update({key: wrong}))
                     self.refused()

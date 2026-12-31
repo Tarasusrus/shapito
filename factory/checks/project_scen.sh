@@ -28,7 +28,7 @@ red(){ new d 'assert 0, "\x1b[31mRED-FROM-START"'; was=$(shot d); echo OWNER-WOR
  cat > $t/agent.py <<'A'
 import json, sys
 l = json.load(sys.stdin)['turns'][-1]
-print(json.dumps({'ask': 'So: ' + l['text'][-300:]} if l['who'] == 'factory' else {'say': 'Сложение.', 'order': dict(task='x', for_whom='me', done_when='x', check='python3 test_calc.py', if_wrong='x', importance='low', urgency='none', path='light', why='x')}))
+print(json.dumps({'ask': 'So: ' + l['text'][-300:]} if l['who'] == 'factory' else {'say': 'Сложение.', 'order': dict(task='x', for_whom='me', done_when='x', check='python3 test_calc.py', if_wrong='x', importance='low', urgency='none', kind='fix', size='small', undo='easy', path='light', why='x')}))
 A
  export TALK_AGENT="python3 $t/agent.py"; printf 'сложение\nда\n' | python3 "$F/talk.py" talk orders/${p}d.json > /dev/null
  python3 "$F/ask.py" ${p}d-1 < /dev/null > $t/d.out 2>&1; is "red from the start: asks about it" "$(grep -q RED-FROM-START $t/d.out && echo asks)" asks; is "with what the owner had said before" "$(grep -c OWNER-WORDS-42 $t/d.out)" 1

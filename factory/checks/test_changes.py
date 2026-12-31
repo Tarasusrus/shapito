@@ -43,6 +43,27 @@ class Base(base.Base):
         return shlex.join([sys.executable, path])
 
 
+class Rating(Base):
+    def test_a_new_order_needs_it_an_old_one_does_not(self):
+        bare = {k: v for k, v in order().items() if k not in talk.RATING}
+        assert talk.order_problem(bare, []) is None
+        for field, values in talk.RATING.items():
+            for value in values:
+                assert talk.order_problem({**bare, field: value}, []) is None
+            for value in ("", "huge", None, []):
+                assert talk.order_problem({**bare, field: value}, []) == ("rating", field), value
+        by = {"model": "m", "prompts": {"understand.md": "P@4"}}
+        say = "Сделаю отчёт и проверю"
+        r = self.talk([base.raw(json.dumps({"say": say, "order": bare, "by": by})),
+                       base.raw(json.dumps({"say": say, "order": {**bare, "kind": "fix", "size": "large", "undo": "hard"}, "by": by}))],
+                      ["Отчёт", "да"])
+        assert r.code == 0 and '"kind", exactly one of: fix, feature' in r.calls[1][-1]["text"], r.calls
+        with open(self.file, encoding="utf-8") as f:
+            record = json.load(f)
+        assert (record["order"]["size"], record["by"]) == ("large", by)
+        assert "large" not in r.out and "hard" not in r.out, "it is not for the owner to read"
+
+
 class Strictness(Base):
     def test_rule(self):
         bad = lambda path, offered, **more: talk.order_problem(order(path, **more), offered)
