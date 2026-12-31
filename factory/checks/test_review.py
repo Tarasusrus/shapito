@@ -634,12 +634,19 @@ runpy.run_path('order.py', run_name='__main__')
     def test_repeat_review_shows_the_door_the_words_the_owner_agreed_to(self):
         self.checkout()
         self.record(self.version('checked'), finding('F', 'critical'))
+        done = self.ask_door('acceptor')
+        self.assertEqual((done.returncode, done.stdout.strip()), (9, "DOOR 'AGREED WORDS'"), done.stderr)
+
+    def ask_door(self, role, stale=''):
+        """Start a role up to the door. STALE: a source the registered list of prompts knows with another content."""
         binary = self.home / 'bin' / 'shapito'
-        binary.parent.mkdir()
+        binary.parent.mkdir(exist_ok=True)
         binary.write_text(f'''#!{sys.executable}
 import json, pathlib, sys
-text = pathlib.Path(sys.argv[-1]).read_text()
-print(json.dumps(dict(id='P', revision=1, body=text.split('---\\n', 2)[-1])))
+body = pathlib.Path(sys.argv[-1]).read_text().split('---\\n', 2)[-1]
+if sys.argv[-1].endswith('prompt-sources.md') and {stale!r}:
+    known = json.loads(body); known[{stale!r}] = '0' * 64; body = json.dumps(known)
+print(json.dumps(dict(id='P', revision=1, body=body)))
 ''')
         binary.chmod(0o755)
         # the door is replaced: it says what it was asked and lets no model start
@@ -649,12 +656,58 @@ def need(run, path=None, task=None):
     print('DOOR', repr(task))
     raise SystemExit(9)
 order.need = need
-sys.argv = ['step.py', 'sample', 'acceptor', 'AGREED WORDS']
+sys.argv = ['step.py', 'sample', sys.argv[1], 'AGREED WORDS']
 runpy.run_path('step.py', run_name='__main__')
 '''
-        done = subprocess.run([sys.executable, '-c', code], cwd=FACTORY, capture_output=True, text=True,
+        return subprocess.run([sys.executable, '-c', code, role], cwd=FACTORY, capture_output=True, text=True,
                               env={**self.env, 'PYTHONPATH': str(FACTORY)})
-        self.assertEqual((done.returncode, done.stdout.strip()), (9, "DOOR 'AGREED WORDS'"), done.stderr)
+
+    def test_role_does_not_start_on_a_source_changed_past_its_passport(self):
+        for name in ('factory/roles/coder.json', 'factory/tongue.py', 'factory/instruments.py'):
+            with self.subTest(name=name):
+                self.setUp()
+                self.checkout()
+                done = self.ask_door('coder', stale=name)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                self.assertIn(f'{name}: static prompt source', done.stdout)
+                self.assertNotIn('DOOR', done.stdout)
+        self.assertEqual(self.ask_door('coder').returncode, 9)  # with nothing changed it goes on
+
+    def test_accepted_verdict_does_not_open_the_gate_for_another_version(self):
+        for path in ('task', 'light', 'normal', 'strict'):
+            with self.subTest(path=path):
+                self.setUp()
+                self.checkout()
+                self.path(path)
+                self.verdict(self.version('checked'), 'accept')
+                self.version('added after the review')
+                gate = self.script('merge.py', 'gate')
+                self.assertIn('not accepted', gate.stderr)
+                self.assertNotEqual(gate.returncode, 0)
+                self.assertTrue((self.run_dir / 'nothing-to-show').exists())
+                self.assertFalse((self.run_dir / 'approved-version').exists())
+                self.git(self.project, 'checkout', '-q', '--detach', 'HEAD~1')
+                self.assertEqual(self.script('merge.py', 'gate').returncode, 0)  # the very version that was judged
+
+    def test_tool_that_was_not_granted_does_nothing(self):
+        mark = self.home / 'mark'
+        calls = [('run', {'command': f'touch {mark}'}), ('write_file', {'path': str(mark), 'content': 'x'}),
+                 ('stage', {'name': 'tests'}), ('read_file', {'path': __file__})]
+        requests = [{'id': 0, 'method': 'tools/list'}] + [
+            {'id': number, 'method': 'tools/call', 'params': {'name': tool, 'arguments': arguments}}
+            for number, (tool, arguments) in enumerate(calls, 1)]
+        for granted in ('read_file', ''):
+            with self.subTest(granted=granted):
+                bench = subprocess.run([sys.executable, FACTORY / 'guest/mcp.py', granted], env=self.env, text=True,
+                                       input=''.join(json.dumps(x) + '\n' for x in requests), capture_output=True, timeout=20)
+                offered, *answers = [json.loads(line)['result'] for line in bench.stdout.splitlines()]
+                self.assertEqual([tool['name'] for tool in offered['tools']], [granted] if granted else [])
+                self.assertEqual(len(answers), len(calls))
+                for (tool, _), reply in zip(calls, answers):
+                    with self.subTest(tool=tool):
+                        self.assertEqual(reply['isError'], tool != granted)
+                        self.assertEqual('is not granted' in reply['content'][0]['text'][:60], tool != granted)
+                self.assertFalse(mark.exists())
 
     def test_reconciled_passports_are_saved_without_the_lock_ignored_or_not(self):
         self.checkout()
