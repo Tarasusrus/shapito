@@ -71,7 +71,7 @@
   "factory/checks/run.sh": ["all"],
   "factory/checks/limited.py": ["all"],
   "factory/checks/test_run.py": ["runner"],
-  "tools/release.sh": ["runner"],
+  "tools/release.sh": ["runner", "map-installed"],
   "factory/checks/touched.": ["choice", "runner"],
   "factory/checks/test_touched.py": ["choice"],
   "factory/checks/test_review.py": ["review"],

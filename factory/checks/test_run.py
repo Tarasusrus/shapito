@@ -54,9 +54,9 @@ class Run(unittest.TestCase):
         self.ran = [l.split()[0] for l in self.log.read_text().splitlines() if l.endswith('begins')]
         for d in re.findall(r'all output: (/private/tmp/shpt\.\w+)', r.stdout): shutil.rmtree(d)
         return r
-    def release(self): return subprocess.run(['bash', self.p / 'tools/release.sh', 'v2', self.t / 'out'], capture_output=True, text=True)
-    def refused(self, yes=True):
-        r = self.release(); self.assertNotEqual(r.returncode, 0)  # let through, it soon misses the rest of the repository
+    def release(self, name='v2'): return subprocess.run(['bash', self.p / 'tools/release.sh', name, self.t / 'out'], capture_output=True, text=True)
+    def refused(self, yes=True, name='v2'):
+        r = self.release(name); self.assertNotEqual(r.returncode, 0)  # let through, it soon misses the rest of the repository
         self.assertEqual(('has not passed its checks' in r.stdout, 'archive' in r.stderr or 'pathspec' in r.stderr), (yes, not yes), r.stderr)
     def test_before_a_push_the_heavy_sets_are_only_named(self):
         r = self.run_sh(); wanted = touched.choose(['factory/ask.py'])[0]
@@ -92,6 +92,8 @@ class Run(unittest.TestCase):
     def test_what_is_not_in_a_commit_is_not_written_down(self):
         (self.p / 'factory/ask.py').write_text('3'); self.assertEqual(self.run_sh('release').returncode, 2); self.assertEqual(self.ran, [])
         r = self.run_sh('all'); self.assertIn('NOT WRITTEN DOWN', r.stdout); self.assertEqual(set(HEAVY) - set(self.ran), set()); self.commit(); self.refused()
+    def test_the_checks_may_build_a_trial_of_an_unchecked_version(self):
+        self.refused(); self.refused(name='0.6.0'); self.refused(False, 'map-fixture')
     def test_a_release_of_words_needs_no_set(self):
         self.git('tag', 'v2'); (self.p / 'README.md').write_text('x'); self.commit(); r = self.run_sh('release')
         self.assertEqual((r.returncode, self.ran), (0, [])); self.refused(False)
