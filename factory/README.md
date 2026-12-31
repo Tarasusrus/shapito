@@ -63,7 +63,7 @@ so a project that must download its packages is not supported yet.
 | `rejoin.py`, `merge.py`, `said.py` | An old test in the way, handing over, the owner's words on a return |
 | `place.py`, `place.sh` | Where everything lies. Runs are kept in `~/.shapito/factory`, never in the repository |
 | `setup.sh`, `image/setup.sh`, `login.sh` | The programs of others and the sandbox; the logins |
-| `checks/run.sh` | Tries to break all of the above, without calling a real model. Alone it runs only the sets your change concerns, `all` runs everything, `quick` everything that needs no sandbox |
+| `checks/run.sh` | Tries to break all of the above, without calling a real model. Alone it runs the fast sets your change concerns and names the heavy ones; `release` runs both for all that changed since the last release, and nothing is released without it. A set that takes too long is stopped |
 | `checks/touched.json` | Which file concerns which sets. A file that is not there asks for all of them |
 
 ### Old and new defects

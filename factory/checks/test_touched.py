@@ -5,6 +5,7 @@ run = (C / 'run.sh').read_text()
 there = set(re.findall(r'\bone ([a-z][a-z0-9-]*) ', run)) | {'talk-' + x for x in ('Rules', 'Conversation', 'BadAnswers', 'Check')}
 asked = {x for f in touched.T['files'] for x in touched.sets(f)} - {'all'}
 assert asked == there, f'only in the table: {asked - there}; nobody asks for: {there - asked}'
+assert (heavy := set(touched.T['heavy'])) <= there, f'no such heavy set: {heavy - there}'
 known = [*touched.T['files'], *touched.T['unchecked'], *touched.T['words']]
 assert len(known) == len(set(known)), 'a file stands in two places'
 files = subprocess.run(['git', '-C', touched.TOP, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], capture_output=True, text=True, check=True).stdout.split('\0')[:-1]
@@ -22,12 +23,12 @@ assert L(run, run.replace('test_rules.py"', 'test_rules.py" x')) == ['choice', '
 assert L('one a x; one a y;', 'one a y;') == L('one a x; one a y;', 'one a z; one a y;') == ['choice', 'a']  # listed twice
 assert L('one a x; wait; one b y; one c z;', 'one a x; one b y; wait; one c z;') == ['choice', 'b']  # moved
 assert L('# x\nexport A;\none a x;', '# x export A;\none a x;') is None and L('w\none a x;', 'w\none b y;\none a x;') == ['choice', 'b']  # lines count
-assert L(run, run.replace('export QUIET=1', 'export QUIET=2')) is None and L(run, run.replace('"$@" >', '"$@" x >')) is None
+assert L(run, run.replace('export QUIET=1', 'export QUIET=2')) is None and L(run, run.replace('$m "$@"', '$m "$@" x')) is None
 assert touched.choose([touched.RUN, 'README.md'], ['fresh'])[0] == ['choice', 'fresh'] and touched.choose([touched.RUN])[0] == ['all']
 # a scenario that names a file of the factory must be asked for by that file, by one of the sets it is cut into
 scripts = {n: re.findall(r'\$C/([a-z_]+\.(?:sh|py))', l)[0] for n, l in re.findall(r'\bone ([a-z][a-z0-9-]*) ([^;]*\$C/[^;]*)', run)}
 for n, script in scripts.items():
-    if n == 'choice': continue  # it names files as examples
+    if n in ('choice', 'runner'): continue  # they name files as examples
     text = (C / script).read_text() + ''.join((C / x).read_text() for x in re.findall(r'\$C/(scen\.sh)', (C / script).read_text()))
     for f in files:
         if f.startswith('factory/') and '/checks/' not in f and f.count('/') < 3 and not f.endswith('.md') and '/dags/round' not in f and re.search(r'(?<![\w-])' + re.escape(pathlib.Path(f).name if 'dags/' not in f else pathlib.Path(f).stem) + r'(?![\w.-])', text):
