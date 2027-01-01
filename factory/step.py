@@ -49,7 +49,7 @@ if code_review or role == 'coder':
         pending = review.describe(review.blockers(previous[-1]))
         task += '\n\nPrevious review blockers (keep their IDs on this task):\n' + (pending or 'None.')
         if again := review.unclear(previous[-1]):
-            task += '\n\nThe previous review could not find out whether these critical defects are old. Check them again and report those that remain under the same IDs:\n' + review.describe(again)
+            task += '\n\nThe previous review could not find out whether these defects scored below 5 are old. Check them again and report those that remain under the same IDs:\n' + review.describe(again)
         deferred = review.deferred(previous)
         if deferred:
             known = '\n'.join(f"{finding['id']}: {finding['title']}" for _, finding in deferred.values())
@@ -60,7 +60,7 @@ if code_review or role == 'coder':
         past = review.history(path.parent)
         parts += review.spared(past) + (review.blockers(past[-1]) if (path.parent / 'review-limit').exists() else [])
     if parts:
-        task += '\n\nReviews of single tasks left these critical defects open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
+        task += '\n\nReviews of single tasks left these defects scored below 5 open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
 if r['program'] != 'command':
     try:
         r = json.loads(sources.bound(role_path))
@@ -204,7 +204,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     if code_review:
         criteria = '\n'.join(f"{row['id']} {row['status']}: {row['evidence']}" for row in J['criteria'])
         report = '\n\n'.join(filter(None, (criteria, review.describe(J['findings']))))
-    text = f"{report}\nreceipt {J.get('receipt', '')}"; info['text'] = report; info['owner'] = str(J.get('owner') or '')
+    text = f"{report}\nreceipt {J.get('receipt', '')}"; info['text'] = report; info['owner'] = '\n'.join(filter(None, (code_review and review.marks(J), str(J.get('owner') or ''))))
 def theirs(f): return os.path.lexists(proj / f) and (not git('cat-file', '-e', f"{(R / 'base').read_text()}:{f}").returncode or set(git('log', '--format=%s', (R / 'base').read_text() + '..HEAD', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]})  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
 old = old if any(pathlib.Path(f).name in old for d in r.get('must_not_touch', []) for f in git('-c', 'core.quotepath=false', 'ls-files').stdout.split('\n') if f and place.hits(f, d) and theirs(f)) else ''  # it must name a test that was there

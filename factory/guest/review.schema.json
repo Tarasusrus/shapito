@@ -57,7 +57,9 @@
      "id",
      "criterion_id",
      "kind",
-     "severity",
+     "score",
+     "area",
+     "case",
      "origin",
      "base_result",
      "title",
@@ -82,15 +84,34 @@
        "suggestion"
       ]
      },
-     "severity": {
+     "score": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "area": {
       "type": [
        "string",
        "null"
       ],
       "enum": [
-       "critical",
-       "major",
-       "minor",
+       "spec",
+       "quality",
+       "edges",
+       null
+      ]
+     },
+     "case": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "required",
+       "recorded",
+       "constructed",
+       "unknown",
        null
       ]
      },

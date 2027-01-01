@@ -68,11 +68,16 @@ so a project that must download its packages is not supported yet.
 
 ### Old and new defects
 
+The acceptor scores every defect from 1 to 10 in one of three areas: the spec,
+code quality, edge cases. `review.py` counts a score below 5 as critical and
+the owner sees the worst score of each area. A case the acceptor made up cannot
+score 3-4: that is counted as 5.
+
 The acceptor gets the project before the change as `/job/base` and runs every
-critical defect there. `review.py` decides what follows: a defect returns the
-work if the change introduced or exposed it, or if it fails a criterion of the
-task. Other critical defects wait in the run and are shown to the owner before
-the decision. If the origin stays unknown the verdict is `undecided`.
+defect scored below 5 there. `review.py` decides what follows: such a defect
+returns the work if the change introduced or exposed it, or if it fails a
+criterion of the task. The other ones wait in the run and are shown to the owner
+before the decision. If the origin stays unknown the verdict is `undecided`.
 
 A task of a part starts from the tasks before it, so damage done by one of them
 looks old there. The review of the whole part gets these findings and checks

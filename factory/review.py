@@ -12,6 +12,9 @@ MAX_REVIEWS = 3  # for a work without a level of effort
 MAX_REPAIRS = 2
 MAX_BROKEN = 3  # launches of a reviewer or a check in a row without an answer
 ORIGINS = {'introduced', 'exposed', 'existing', 'unknown'}
+AREAS = {'spec': 'ТЗ', 'quality': 'качество кода', 'edges': 'краевые случаи'}
+CASES = {'required', 'recorded', 'constructed', 'unknown'}
+PASS = 5  # a defect scored lower returns the work
 
 
 def rows(path):
@@ -143,9 +146,11 @@ def validate(answer):
         if row['id'] in criteria or row['status'] not in ('met', 'failed', 'unchecked'):
             return 'duplicate criterion or invalid criterion status'
         criteria.add(row['id'])
-    findings = set()
+    findings, lowered = set(), False
     for row in answer['findings']:
-        if not has_keys(row, 'id criterion_id kind severity origin base_result title impact reproduction owner_note'):
+        if isinstance(row, dict):
+            row.pop('severity', None)  # the program counts it from the score, nobody says it
+        if not has_keys(row, 'id criterion_id kind score area case origin base_result title impact reproduction owner_note'):
             return 'invalid finding'
         if not all(nonempty(row[k]) for k in ('id', 'title', 'impact')) or row['id'] in findings:
             return 'missing or duplicate finding'
@@ -155,8 +160,15 @@ def validate(answer):
         if any(row[k] is not None and not nonempty(row[k]) for k in ('base_result', 'owner_note')):
             return 'base_result and owner_note are text or null'
         if row['kind'] == 'defect':
-            if row['severity'] not in ('critical', 'major', 'minor'):
-                return 'defect needs a severity'
+            score = row['score']
+            if type(score) is not int or not 1 <= score <= 10:
+                return 'defect needs a score from 1 to 10'
+            if row['area'] not in AREAS or row['case'] not in CASES:
+                return 'defect needs an area and where its case comes from'
+            if row['case'] == 'constructed' and 2 < score < PASS:  # no ordinary use: not worth a whole review to say again
+                row['score'] = score = PASS
+                lowered = True
+            row['severity'] = 'critical' if score < PASS else 'major' if score < 8 else 'minor'
             if not has_keys(row['reproduction'], 'steps expected actual') or not all(
                 nonempty(row['reproduction'][k]) for k in row['reproduction']
             ):
@@ -166,11 +178,15 @@ def validate(answer):
             if row['severity'] == 'critical' and row['base_result'] is None:
                 return 'critical defect needs its result on the base version'
         elif row['kind'] != 'suggestion' or any(
-            row[k] is not None for k in ('severity', 'origin', 'base_result', 'reproduction', 'owner_note')
+            row[k] is not None for k in ('score', 'area', 'case', 'origin', 'base_result', 'reproduction', 'owner_note')
         ):
             return 'invalid suggestion'
+        else:
+            row['severity'] = None
         findings.add(row['id'])
     blocking = blockers(answer)
+    if lowered and not blocking and answer['verdict'] == 'reject':
+        answer['verdict'] = 'accept'
     if bool(blocking) != (answer['verdict'] == 'reject'):
         return ('reject requires a critical defect that the change introduced or exposed, '
                 'or that fails a criterion; such a defect requires reject')
@@ -189,10 +205,22 @@ def blockers(answer):
             and (finding.get('origin') in (None, 'introduced', 'exposed') or finding['criterion_id'] in failed)]
 
 
+def marks(answer):
+    """For the owner: the worst score of each area. No finding is 10, unless a criterion of the task is not met."""
+    met = bool(answer['criteria']) and all(row['status'] == 'met' for row in answer['criteria'])
+    looked = answer['verdict'] != 'undecided'
+    worst = {area: min((f['score'] for f in answer['findings'] if f.get('area') == area), default=None) for area in AREAS}
+    return 'Оценки: ' + ', '.join(
+        f"{name} {worst[area] if worst[area] is not None else 10 if looked and (area != 'spec' or met) else 'без оценки'}"
+        for area, name in AREAS.items()) + '.'
+
+
 def describe(findings):
     blocks = []
     for finding in findings:
         text = f"{finding['id']} {finding['title']}\nImpact: {finding['impact']}"
+        if finding.get('score'):
+            text += f"\nScore: {finding['score']} of 10, area {finding['area']}, case {finding['case']}"
         if (case := finding['reproduction']) is not None:
             text += f"\nRun: {case['steps']}\nExpected: {case['expected']}\nActual: {case['actual']}"
         if finding.get('origin'):

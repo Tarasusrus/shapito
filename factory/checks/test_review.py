@@ -21,8 +21,11 @@ import review
 TIMES = dict(introduced='works', exposed='unreachable', existing='fails the same way', unknown='does not start')
 
 
+SCORES = dict(critical=3, major=6, minor=9)
+
+
 def finding(identifier, severity, origin='introduced', criterion='AC-1'):
-    return dict(id=identifier, criterion_id=criterion, kind='defect', severity=severity, origin=origin,
+    return dict(id=identifier, criterion_id=criterion, kind='defect', severity=severity, score=SCORES[severity], area='spec', case='required', origin=origin,
                 base_result='On base: ' + TIMES[origin], title='Finding ' + identifier, impact='Observed effect.',
                 reproduction=dict(steps='Run the fixture.', expected='Expected.', actual='Other.'),
                 owner_note='Заметка ' + identifier)
@@ -118,6 +121,37 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn('A', {row['id'] for row in rows})
         self.assertEqual(rows[-1]['version'], 'three')
         self.assertEqual(rows[-1]['id'], 'B')
+
+    def test_score_below_five_returns_the_work_and_the_program_counts_severity(self):
+        for score, severity in ((1, 'critical'), (4, 'critical'), (5, 'major'), (7, 'major'), (8, 'minor'), (10, 'minor')):
+            reply = answer({**finding('A', 'minor'), 'score': score}, verdict='reject' if score < 5 else 'accept')
+            self.assertEqual(review.validate(reply), '', score)
+            self.assertEqual(review.validate(reply), '', score)  # a second look changes nothing
+            self.assertEqual(reply['findings'][0]['severity'], severity, score)
+            self.assertTrue(review.validate({**reply, 'verdict': 'accept' if score < 5 else 'reject'}), score)
+        for score in (0, 11, True, None, '4'):
+            self.assertTrue(review.validate(answer({**finding('A', 'minor'), 'score': score}, verdict='accept')), score)
+
+    def test_constructed_case_is_not_ordinary_use(self):
+        case = lambda score, verdict: review.validate(answer({**finding('A', 'minor'), 'case': 'constructed', 'score': score}, verdict=verdict))
+        for score in (3, 4):
+            reply = answer({**finding('A', 'minor'), 'case': 'constructed', 'score': score})
+            self.assertEqual(review.validate(reply), '')
+            self.assertEqual((reply['findings'][0]['score'], reply['verdict']), (5, 'accept'))
+        self.assertEqual(case(2, 'reject'), '')  # a secret blocks wherever the case comes from
+        self.assertEqual(case(6, 'accept'), '')
+
+    def test_owner_sees_the_worst_score_of_each_area(self):
+        reply = answer({**finding('A', 'major'), 'area': 'edges'}, {**finding('B', 'minor'), 'area': 'edges'}, verdict='accept')
+        self.assertEqual(review.marks(reply), 'Оценки: ТЗ без оценки, качество кода 10, краевые случаи 6.')
+        unsure = answer(verdict='undecided', status='unchecked')
+        self.assertEqual(review.marks(unsure), 'Оценки: ТЗ без оценки, качество кода без оценки, краевые случаи без оценки.')
+
+    def test_records_from_before_the_scores_still_block(self):
+        old = {k: v for k, v in finding('A', 'critical').items() if k not in ('score', 'area', 'case')}
+        entry = answer(old)
+        self.assertEqual([row['id'] for row in review.blockers(entry)], ['A'])
+        self.assertNotIn('Score', review.describe(entry['findings']))
 
     def test_reject_requires_critical_defect_and_reproduction(self):
         self.assertTrue(review.validate(answer(finding('A', 'minor'))))
@@ -574,14 +608,14 @@ runpy.run_path('order.py', run_name='__main__')
         minor = {**finding('F', 'minor', 'unknown'), 'base_result': None, 'owner_note': None}
         self.assertEqual(review.validate(answer(minor, verdict='accept')), '')
         self.assertTrue(review.validate(answer({**minor, 'origin': None}, verdict='accept')))
-        idea = {**minor, 'kind': 'suggestion', 'severity': None, 'reproduction': None}
+        idea = {**minor, 'kind': 'suggestion', 'score': None, 'area': None, 'case': None, 'reproduction': None}
         self.assertTrue(review.validate(answer(idea, verdict='accept')))
         self.assertEqual(review.validate(answer({**idea, 'origin': None}, verdict='accept')), '')
 
     def test_schema_asks_for_what_the_check_demands(self):
         schema = json.loads((FACTORY / 'guest/review.schema.json').read_text())['properties']['findings']['items']
         self.assertEqual(set(schema['required']), set(schema['properties']))
-        self.assertEqual(set(schema['required']), set(finding('F', 'critical')))
+        self.assertEqual(set(schema['required']), set(finding('F', 'critical')) - {'severity'})  # the program counts it
         self.assertEqual(set(schema['properties']['origin']['enum']), review.ORIGINS | {None})
 
     def test_old_records_without_origin_still_block(self):

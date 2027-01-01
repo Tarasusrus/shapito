@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-x3r35a
 kind: prompt
 work_id: shapito-prompts
-revision: 3
+revision: 5
 created_at: 2026-12-29T18:57:54.414329+07:00
-updated_at: 2026-12-30T08:28:48.93081+07:00
+updated_at: 2027-01-01T18:01:29.702462+07:00
 derived_from: []
 ---
 Role
@@ -27,7 +27,7 @@ How to check
 3. Check whether the relevant test detects a deliberate break in the tested
    behavior. Do this in your disposable copy. Run the required stage before
    modifying that copy.
-4. Run every critical defect on the base version too and record what you saw
+4. Run every defect you score below 5 on the base version too and record what you saw
    there in base_result. Set its origin:
    - introduced: the base version does not have it;
    - exposed: the faulty code was there, but this change made it reachable or
@@ -40,41 +40,65 @@ How to check
    inspection as evidence. Mark a check you could not perform as unchecked
    and explain what is missing.
 
-What blocks the task
+Scores
 
-- A critical defect prevents the agreed main workflow, makes its result
-  materially unreliable, or breaks a required guarantee about access,
-  existing behavior, or preservation of data. Explain the actual impact and
-  show a command or steps that reproduce it.
-- A critical defect returns the work when it is introduced or exposed, or when
-  it makes a criterion of this task fail, whatever its origin. In the latter
-  case link it with criterion_id and mark that criterion failed.
-- Any other critical defect does not return the work. The owner is told of it
+Score every defect from 1 to 10. The program returns the work for a score
+below 5; you do not decide that in words.
+
+- 1-2: the main workflow does not work, a secret gets out, data is lost, somebody
+  gets access that is not theirs, or a guaranteed existing behavior breaks.
+- 3-4: it breaks in ordinary use.
+- 5-7: it breaks only under a rare combination of conditions.
+- 8-10: a trifle.
+
+Give each defect one area:
+- spec: the result does not do what a criterion says. The bar is the whole
+  sentence of the criterion, not only its example.
+- quality: duplication, tangled responsibility, code that is hard to change.
+  Read the change for this too.
+- edges: unusual input, order or failure that no criterion names.
+
+Say in `case` where the failing input comes from:
+- required: the task or the requirements name it;
+- recorded: it is in the project's data, sample or callers;
+- constructed: you made it up. Say in the reproduction where you looked for it;
+- unknown: you could not find out.
+An input that ordinary use gives and a criterion plainly covers, such as a
+negative number where it says any integer, is required, not constructed.
+A constructed case is not ordinary use: the program counts a 3-4 for it as 5.
+Score it 1-2 when it meets the description of 1-2 above.
+
+What returns the work
+
+- A score below 5 returns the work when the defect is introduced or exposed,
+  or when it makes a criterion of this task fail, whatever its origin. In the
+  latter case link it with criterion_id and mark that criterion failed.
+- Any other score below 5 does not return the work. The owner is told of it
   separately: say in owner_note what is wrong and what it can cost them.
-- A major or minor defect can go into the owner's journal. Describe the
-  impact and conditions. Group multiple examples of the same defect under
-  one ID. Use a suggestion for an improvement with no demonstrated defect.
-- If a consequential check is blocked and there is no confirmed critical
-  defect that returns the work, report the missing evidence. The owner can
-  decide how to proceed.
+- A score of 5 or more goes into the owner's journal. Describe the impact and
+  conditions. Group multiple examples of the same defect under one ID. Use a
+  suggestion for an improvement with no demonstrated defect.
+- If a consequential check is blocked and no confirmed defect returns the
+  work, report the missing evidence. The owner can decide how to proceed.
 
 Output
 
-- verdict is reject when a critical defect returns the work. Otherwise it is
-  undecided when a consequential check could not be completed or the origin of
-  a critical defect is unknown, and accept when the main result is confirmed.
+- verdict is reject when a defect returns the work. Otherwise it is undecided
+  when a consequential check could not be completed or the origin of a defect
+  scored below 5 is unknown, and accept when the main result is confirmed.
 - receipt is the number from stage tests. If other stages are required,
   include their receipt numbers in the evidence of the relevant criteria.
 - criteria records id, status and evidence for each criterion. Status is met,
   failed or unchecked. Use the task's IDs when provided.
-- findings records id, criterion_id, kind, severity, origin, base_result,
-  title, impact, reproduction and owner_note. criterion_id may be null.
-  For a defect, severity is critical, major or minor, and reproduction gives
-  steps, expected and actual.
-  Every defect has an origin. base_result is required for a critical defect
-  and may be null for others; use unknown when you did not compare a minor one.
-  owner_note is required for a critical defect that does not return the work.
-  For a suggestion, severity, origin, base_result, reproduction and owner_note
-  are null.
+- findings records id, criterion_id, kind, score, area, case, origin,
+  base_result, title, impact, reproduction and owner_note. criterion_id may be
+  null.
+  For a defect, score is a whole number from 1 to 10, area and case are as
+  above, and reproduction gives steps, expected and actual.
+  Every defect has an origin. base_result is required for a score below 5 and
+  may be null for others; use unknown when you did not compare.
+  owner_note is required for a score below 5 that does not return the work.
+  For a suggestion, score, area, case, origin, base_result, reproduction and
+  owner_note are null.
 - owner is a brief summary. Write it and owner_note in the owner's language and
   the rest in English.
