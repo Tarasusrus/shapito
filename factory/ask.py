@@ -114,6 +114,10 @@ def paper(run):
     t = papers.body(D / 'spec.md'); print('\nТребования готовы.\n' + last('author-spec')[:900] + '\n\n' + '\n'.join('- ' + (x or n) for n, x in re.findall(r'(?m)^### (REQ-\d+)\b[ \t:.–—-]*(.*)$', t)))
     if not accepted(run): print(f"\nВторой агент {'не смог решить, годятся ли они' if verdict(run) == 'undecided' else 'их НЕ принял'}:\n" + last('acceptor-spec', 'owner')[:1500])
     print(f"\nПрочитать целиком: {D / 'spec.md'}")
+def stories(run):
+    p = plan.Plan(run); L = p.data('stories')['stories']
+    print(f"\nОбщий план: {len(L)} частей.\n" + '\n'.join(f"{i}. {x['title']}: {x['why']}" for i, x in enumerate(L, 1)))
+    print(f"\nПрочитать целиком: {p.file('stories')}")
 def part(run):
     """Before the building: what the part gives and what it takes. After it: what was built and what the second agent says."""
     p = plan.Plan(run); x = p.story(); L = p.data('tasks')['tasks']; of = len(p.data('stories')['stories']); R = place.RUNS / run
@@ -228,9 +232,10 @@ while True:
         if story and s == 'unknown' and not (R / 'begun').exists() and not any(x['event'] == 'start' for x in events(run)): plan.launch(run, os.environ.get('SHPT_CHECKS') == '1'); continue  # cut off before the process began
         if s == 'unknown': sys.exit(f'Запись о ходе этой работы потеряна, продолжить её нельзя. Сделанное цело: {R / "project"}')
         subprocess.run(['dagu', 'retry', f'--run-id={run}', *again, dag], capture_output=True, start_new_session=True); continue
-    how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
+    how = {'accept': '', 'reject': ' вопреки второму агенту'}.get(verdict(run), ' без его решения'); step = 'goal' if spec and not (R / 'goal-agreed').exists() else 'storyplan' if story and (R / 'stories-awaiting').exists() else 'begin' if story and not (R / 'begun').exists() else 'owner'
     say = ('принять' if accepted(run) else 'взять как есть') + ', или напиши, что исправить: будет ещё одна правка и ещё одна проверка' if not spec and review.exhausted(R) else f'принять{how}, или напиши, что не так'
     if spec: paper(run); a = ask('\nЦель верная? Ответь «да», и я напишу требования, или скажи, что не так.' if step == 'goal' else f'\nОтветь «да», чтобы принять{how}, или напиши, что не так.')
+    elif story and step == 'storyplan': stories(run); a = ask('\nОбщий план верный? Ответь «да» или скажи, что не так.')
     elif story: part(run); a = ask('\nНачинать? Ответь «да» или скажи, что не так.' if step == 'begin' else f'\nОтветь «да», чтобы {say}.')
     else: told(run); a = ask(f'\nПосмотреть целиком: {R / "project"}\nОтветь «да», чтобы {say}.')
     if not a: continue
@@ -239,5 +244,5 @@ while True:
         p = dagu('human-task', 'complete', dag, '-r', run, '--step', step) if yes(a) else dagu('human-task', 'push-back', dag, '-r', run, '--step', step, '--input', 'why=' + a)
         if p.returncode: sys.exit('Не смог передать ответ: ' + p.stderr[-400:])
         if not yes(a) and step == 'owner' and not spec: was += why_back(run, times + 1)  # a line of ours is not news from the factory
-        print('Возвращаю в работу.' if not yes(a) else 'Пишу требования, это несколько минут.' if step == 'goal' else f'Делаю. Окно можно закрыть, вернуться: shapito do {run}' if step == 'begin' else 'Принимаю.', flush=True); wait(run, dag, was)
+        print('Возвращаю в работу.' if not yes(a) else 'Пишу требования, это несколько минут.' if step == 'goal' else 'Проектирую первую часть.' if step == 'storyplan' else f'Делаю. Окно можно закрыть, вернуться: shapito do {run}' if step == 'begin' else 'Принимаю.', flush=True); wait(run, dag, was)
     finally: eng.terminate(); eng.wait()

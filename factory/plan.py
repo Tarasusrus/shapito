@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """From requirements to work: the analyst cuts them into parts and a part into tasks, the architect designs the part. The agents write drafts,
 this program checks that nothing is lost, makes documents of them and gives the tasks to the factory one by one. A part is a run named after its requirements: WORK-s1, WORK-s2...
-plan.py RUN cut       exit 0 if the requirements are not cut into parts yet
+plan.py RUN cut       exit 0 if the first part still needs a fresh decomposition
 plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
 plan.py RUN planned   is there a plan to show
 plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
@@ -88,6 +88,28 @@ class Plan(papers.Papers):
         home = [c for x in L for c in x['closes']]
         return bad + [f'{c} is closed by no task' for c in mine if c not in home] + [f'{c} is closed by {home.count(c)} tasks, one must do it' for c in dict.fromkeys(home) if home.count(c) > 1]
     # --- between the steps ---
+    def needs_stories(s):
+        doc = s.docs(s.work).get('stories')
+        if not doc or doc[0] != 'accepted': return True
+        if s.n != 1 or (s.R / 'stories-agreed').exists(): return False
+        # A rejected decomposition is not ready merely because its old document exists.
+        verdict = s.R / 'verdict'
+        return not (s.R / 'made-stories').exists() or not verdict.exists() or json.loads(verdict.read_text())['verdict'] != 'accept'
+    def show_stories(s):
+        if s.needs_stories():
+            (s.R / 'nothing-to-show').write_text('stories'); sys.exit('there is no new decomposition')
+        if s.n == 1 and not (s.R / 'stories-agreed').exists():
+            ref = s.git('hash-object', str(s.file('stories')))
+            (s.R / 'stories-awaiting').write_text(ref)
+    def agree_stories(s):
+        if s.n != 1: return
+        pending, approved = s.R / 'stories-awaiting', s.R / 'stories-agreed'
+        if not pending.exists() and approved.exists(): return
+        if not pending.exists() or pending.read_text() != s.git('hash-object', str(s.file('stories'))):
+            sys.exit('decomposition changed after it was shown')
+        approved.write_text(pending.read_text())
+        s.log(role='owner', event='stories-agreed', version=approved.read_text())
+        pending.unlink()
     def settle(s, name, back):
         """Is there an accepted document of that name; if not, the rounds before it are to be tried again."""
         v = s.R / 'verdict'; v = json.loads(v.read_text())['verdict'] if v.exists() else ''
@@ -167,5 +189,6 @@ def launch(run, fake=False):
     with open(place.RUNS / f'{run}.log', 'w') as log: subprocess.run(['dagu', 'start', f'--run-id={run}', 'path-story', '--', f'RUN={run}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), 'BASE=' + project], stdout=log, stderr=log, start_new_session=True)
 if __name__ == '__main__':
     run, what = sys.argv[1:3]; p = Plan(run)
-    if what == 'cut': sys.exit('stories' in p.docs(p.work))
-    {'designed': p.designed, 'planned': p.planned, 'build': p.build}[what]()
+    if what == 'cut': sys.exit(not p.needs_stories())
+    if what == 'awaiting-stories': sys.exit(not (p.R / 'stories-awaiting').exists())
+    {'show-stories': p.show_stories, 'agree-stories': p.agree_stories, 'designed': p.designed, 'planned': p.planned, 'build': p.build}[what]()

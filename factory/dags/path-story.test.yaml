@@ -3,6 +3,7 @@ cases:
   - name: cut, designed, built, accepted at once
     mocks:
       stories: {precondition: met, results: [{condition: met}]}
+      storyplan: {precondition: met}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
       judge: {precondition: met}
@@ -11,6 +12,8 @@ cases:
       status: succeeded
       steps:
         stories: {status: succeeded, attempts: 1}
+        storyplan: succeeded
+        stories_agreed: succeeded
         begin: succeeded
         build: succeeded
         judge: succeeded
@@ -21,6 +24,7 @@ cases:
   - name: a later part is not cut again
     mocks:
       stories: {precondition: not_met, results: [{condition: met}]}
+      storyplan: {precondition: not_met}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
       judge: {precondition: met}
@@ -30,10 +34,12 @@ cases:
       steps:
         stories: skipped
         cut: succeeded
+        storyplan: skipped
         deliver: succeeded
   - name: the design is judged twice at most, then goes on
     mocks:
       stories: {precondition: not_met, results: [{condition: met}]}
+      storyplan: {precondition: not_met}
       designrounds: {results: [{condition: not_met}]}
       taskrounds: {results: [{condition: met}]}
       judge: {precondition: met}
@@ -46,6 +52,7 @@ cases:
   - name: no plan, nothing to begin
     mocks:
       stories: {precondition: not_met, results: [{condition: met}]}
+      storyplan: {precondition: not_met}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: not_met}]}
       planned: {exit_code: 1}
@@ -61,6 +68,7 @@ cases:
   - name: a task that stops stops the part
     mocks:
       stories: {precondition: not_met, results: [{condition: met}]}
+      storyplan: {precondition: not_met}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
       build: {exit_code: 1}
@@ -75,6 +83,7 @@ cases:
   - name: the whole does not pass its check, it is corrected
     mocks:
       stories: {precondition: not_met, results: [{condition: met}]}
+      storyplan: {precondition: not_met}
       designrounds: {results: [{condition: met}]}
       taskrounds: {results: [{condition: met}]}
       whole: {exit_code: 5}
