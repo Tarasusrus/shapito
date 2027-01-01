@@ -11,10 +11,12 @@
  "delivers": [
   "shapito-draft/"
  ],
- "practices": [],
+ "practices": [
+  "story-contract"
+ ],
  "reads_notes": true,
  "minutes": 10,
  "instruction": "method/analyst.md",
- "here": "Your methodology is Scrum with user stories: a story is something a named person can do or see when it is done; the first is the thinnest version that works from end to end, then by value and by risk; never cut into database, backend and frontend. The requirements are in @SPEC@.\nThis time do steps 1 and 2 only. Write /work/shapito-draft/stories.json, nothing else: {\"stories\": [{\"title\", \"why\", \"criteria\": [\"AC-1.1\"], \"keeps\": []}]}, in the order they are to be built. `title` and `why` are read by the owner: plain words, no technical terms. Every criterion of the requirements is in `criteria` of exactly one story; a program checks it. One story is what eight tasks at most can build; if the whole is as small as that, one story is enough. Ask the owner (/notes/question.md) only if the requirements contradict each other or cannot be built: say it in plain words, in Russian, with what you propose. Everything technical you settle yourself.\nA draft that is already in /work/shapito-draft was refused for its form: correct it. Change nothing else in /work.",
- "for_owner": "`title` and `why` of every story and a question in /notes/question.md"
+ "here": "The requirements are in @SPEC@. Read the shared epic decomposition contract and the existing project. Do steps 1 and 2 only: split the entire epic, do not design or implement it. Write /work/shapito-draft/stories.json, nothing else, with {\"stories\": [{\"id\":\"S1\",\"type\":\"user_story\",\"title\":\"...\",\"beneficiary\":\"...\",\"outcome\":\"...\",\"verification\":\"...\",\"why\":\"...\",\"estimated_tasks\":4,\"depends_on\":[],\"criteria\":[\"AC-1.1\"],\"keeps\":[]}]}. The owner reads title, beneficiary, outcome, verification and why in the language of the spec; name actual beneficiaries, not made-up personas. Every criterion belongs to exactly one story or enabler. An enabler must close an approved criterion of its own; otherwise put the work inside the affected story's tasks. Order the pieces in build order and name earlier dependencies by ID. Estimate up to eight tasks per piece: explain separation, don't split by criterion. If the owner or independent acceptor returned a prior list, address the specific blockers, preserving approved requirements; do not change unrelated parts for stylistic reasons. Ask the owner (/notes/question.md) only if an agreed requirement contradicts another or cannot be built. A refused draft may be corrected; change nothing else in /work.",
+ "for_owner": "title, beneficiary, outcome, verification and why of each piece, and a question in /notes/question.md"
 }

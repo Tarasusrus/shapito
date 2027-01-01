@@ -3,7 +3,7 @@
   "tool": "Write",
   "input": {
    "file_path": "/work/shapito-draft/stories.json",
-   "content": "{\"stories\": [{\"title\": \"PART-1\", \"why\": \"x\", \"criteria\": [\"AC-1.1\", \"AC-1.2\"], \"keeps\": []}, {\"title\": \"PART-2\", \"why\": \"x\", \"criteria\": [\"AC-1.3\"], \"keeps\": []}]}"
+   "content": "{\"stories\": [{\"title\": \"PART-1\", \"why\": \"x\", \"criteria\": [\"AC-1.1\", \"AC-1.2\"], \"keeps\": [], \"id\": \"S1\", \"type\": \"user_story\", \"beneficiary\": \"User\", \"outcome\": \"Can use capability 1\", \"verification\": \"Demonstrate capability 1\", \"estimated_tasks\": 2, \"depends_on\": []}, {\"title\": \"PART-2\", \"why\": \"x\", \"criteria\": [\"AC-1.3\"], \"keeps\": [], \"id\": \"S2\", \"type\": \"user_story\", \"beneficiary\": \"User\", \"outcome\": \"Can use capability 2\", \"verification\": \"Demonstrate capability 2\", \"estimated_tasks\": 2, \"depends_on\": [\"S1\"]}]}"
   }
  },
  {

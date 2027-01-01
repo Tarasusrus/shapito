@@ -61,6 +61,8 @@
   "factory/merge.py": ["review", "WORK", "PAPER", "PART", "registry", "termination"],
   "factory/said.py": ["review", "WORK", "PAPER", "PART", "termination"],
   "factory/rejoin.py": ["review", "old", "paths"],
+  "factory/practices/": ["PROMPT"],
+  "factory/checks/test_story_contract.py": ["PART"],
   "factory/roles/": ["ROLE", "WORK", "PART"],
   "factory/roles/scout": ["rules", "roles", "breach", "PAPER"],
   "factory/roles/author-goal": ["rules", "roles", "breach", "PAPER"],

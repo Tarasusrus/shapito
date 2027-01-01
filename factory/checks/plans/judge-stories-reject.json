@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "cat docs/shapito/*/stories.md || cat shapito-docs/*/stories.md"
+  }
+ },
+ {
+  "say": "{\"verdict\": \"reject\", \"receipt\": \"none\", \"report\": \"BLOCKER: S1–S3 are component-only slices; a subscriber cannot use the requested capability after any one. Merge into a coherent outcome.\", \"owner\": \"Нет цельной возможности для пользователя.\"}"
+ }
+]

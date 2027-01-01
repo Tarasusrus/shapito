@@ -25,6 +25,15 @@ def needs_review(d, x, criteria_of):
 def switches(x, looked):
     return [f"TESTER={'yes' if x['risky'] or sum(c['new'] for c in x['check']) > 1 else 'no'}", f"REVIEW={'yes' if looked else 'no'}"]
 def dos(tasks): return [c['do'] for x in tasks for c in x['check']]
+def story_review_error(j):
+    report = j.get('report')
+    if not words(report): return 'story review needs a concrete report'
+    blocker = re.search(r'(?im)^\s*(?:[-*]\s*)?BLOCKER\s*:', report)
+    if j.get('verdict') == 'reject' and not blocker:
+        return 'a rejected decomposition needs a BLOCKER, not merely a remark'
+    if j.get('verdict') == 'accept' and blocker:
+        return 'an accepted decomposition cannot report an unresolved BLOCKER'
+    return ''
 def fenced(d): return '```json\n' + json.dumps(d, ensure_ascii=False, indent=1) + '\n```\n'
 class Plan(papers.Papers):
     def __init__(s, run): super().__init__(run); s.work, n = run.rsplit('-s', 1); s.n = int(n)
@@ -44,20 +53,42 @@ class Plan(papers.Papers):
         except (TypeError, KeyError, AttributeError) as e: wrong = [f'{f.name} does not have the shape that was asked for: {type(e).__name__} {e}']
         spec = '@'.join(s.docs(s.work)['spec'][1:]); at = lambda n, w=None: '@'.join(s.docs(w)[n][1:])
         if not wrong and stage == 'stories':
-            show = ''.join(f"{i}. **{x['title']}**. {x['why']} ({', '.join(x['criteria'])})\n" for i, x in enumerate(d['stories'], 1)); wrong = s.write('plan', f'# Части\n\n{show}\n{fenced(d)}', spec, name='stories', work=s.work)
+            show = ''.join(f"{i}. **{x['title']}** [{x['id']}, {x['type']}]. {x['why']} ({', '.join(x['criteria'])})\n   {x['beneficiary']}: {x['outcome']}. Проверка: {x['verification']}. Задач: ~{x['estimated_tasks']}; зависимости: {', '.join(x['depends_on']) or 'нет'}.\n" for i, x in enumerate(d['stories'], 1)); wrong = s.write('plan', f'# Части\n\n{show}\n{fenced(d)}', spec, name='stories', work=s.work)
         elif not wrong and stage == 'design': wrong = s.write('design', f.read_text().strip() + '\n', spec, at('stories', s.work))
         elif not wrong:
             show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)) + (('\nЕщё не войдёт:\n' + ''.join(f'- {y}\n' for y in d['later'])) if d['later'] else ''); agreed = contract.text(d.get('contract', []), s.story()['criteria'], dos(d['tasks'])); show += f'\nAcceptance contract:\n{agreed}\n' if agreed else ''; wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
         if not wrong and stage == 'tasks': (s.R / 'check').write_text(d['check']); (s.R / 'red').write_text(d['red'].strip())
         if not wrong: (s.R / f'made-{stage}').touch()  # said.py takes it away when the owner sends the plan back: what they refused is not shown again as new
-        s.close(stage, wrong, stage != 'design')
+        s.close(stage, wrong, stage == 'tasks')
     def wrong_stories(s, d):
-        known = criteria(s.text('spec')); L = d['stories']; home = [c for x in L for c in x['criteria']]; bad = []
-        if not L: return ['there are no stories']
+        known, L = criteria(s.text('spec')), d['stories']
+        if not isinstance(L, list) or not L: return ['there are no stories']
+        bad, seen, home = [], set(), []
         for i, x in enumerate(L, 1):
-            if not (words(x['title']) and words(x['why']) and strings(x['criteria']) and x['criteria'] and strings(x['keeps'])): bad.append(f'story {i}: title, why and criteria must be there, keeps is a list')
+            if not isinstance(x, dict): bad.append(f'story {i}: expected an object'); continue
+            ident = x.get('id')
+            if not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', ident) or ident in seen:
+                bad.append(f'story {i}: a unique stable id is required')
+            if x.get('type') not in ('user_story', 'enabler'):
+                bad.append(f'story {i}: type must be user_story or enabler')
+            for key in ('title', 'beneficiary', 'outcome', 'verification', 'why'):
+                if not words(x.get(key)): bad.append(f'story {i}: {key} is required')
+            n = x.get('estimated_tasks')
+            if type(n) is not int or not 1 <= n <= TASKS:
+                bad.append(f'story {i}: estimated_tasks must be an integer from 1 to {TASKS}')
+            deps = x.get('depends_on')
+            if not strings(deps):
+                bad.append(f'story {i}: depends_on is a list of earlier story ids')
+            elif len(deps) != len(set(deps)) or any(dep not in seen for dep in deps):
+                bad.append(f'story {i}: dependencies must be unique and precede this story (no missing ids or cycles)')
+            if isinstance(ident, str): seen.add(ident)
+            cs, ks = x.get('criteria'), x.get('keeps')
+            if not strings(cs) or not cs: bad.append(f'story {i}: criteria must be a nonempty list')
+            else: home.extend(cs)
+            if not strings(ks): bad.append(f'story {i}: keeps is a list')
+            else: bad += [f'{c} is not in the requirements' for c in ks if c not in known]
         bad += [f'{c} has no story' for c in known if c not in home] + [f'{c} has {home.count(c)} homes, it needs one' for c in dict.fromkeys(home) if home.count(c) > 1]
-        return bad + [f'{c} is not in the requirements' for c in dict.fromkeys(home + [c for x in L for c in x['keeps']]) if c not in known]
+        return bad + [f'{c} is not in the requirements' for c in dict.fromkeys(home) if c not in known]
     def wrong_design(s, t):
         have = re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', t); n = len(re.sub(r'(?s)```.*?```', '', t).split())
         return [f'missing section: ## {x}' for x in SECTIONS if x not in have] + ([f'{n} words without the diagrams, {DESIGN_WORDS} at most: leave more to the coder'] if n > DESIGN_WORDS else []) + (['write it without a passport, from the title on'] if t.startswith('---') else []) + ([] if tongue.english(t) else ['the design is for the agents: write it in English, words of the product in quotes'])
@@ -94,7 +125,9 @@ class Plan(papers.Papers):
         if s.n != 1 or (s.R / 'stories-agreed').exists(): return False
         # A rejected decomposition is not ready merely because its old document exists.
         verdict = s.R / 'verdict'
-        return not (s.R / 'made-stories').exists() or not verdict.exists() or json.loads(verdict.read_text())['verdict'] != 'accept'
+        if not (s.R / 'made-stories').exists() or not verdict.exists(): return True
+        v = json.loads(verdict.read_text())
+        return v.get('verdict') != 'accept' or v.get('version') != s.git('rev-parse', 'HEAD')
     def show_stories(s):
         if s.needs_stories():
             (s.R / 'nothing-to-show').write_text('stories'); sys.exit('there is no new decomposition')

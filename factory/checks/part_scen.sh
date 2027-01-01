@@ -1,13 +1,13 @@
 #!/bin/bash
 # part_scen.sh PREFIX : from accepted requirements to code. Nothing is lost on the way, tasks stand on each other, one part at a time, nothing without a yes.
-. "$(dirname "$0")/../place.sh"; export SHPT_CHECKS=1 QUIET=1; python3 "$F/place.py"; C=$F/checks; p=$1; t=$(mktemp -d /private/tmp/part.XXXXXX); S=$H/bin/shapito
+. "$(dirname "$0")/../place.sh"; export SHPT_CHECKS=1 QUIET=1; python3 "$F/place.py"; C=$F/checks; python3 "$C/test_story_contract.py" || exit $?; p=$1; t=$(mktemp -d /private/tmp/part.XXXXXX); S=$H/bin/shapito
 is(){ [ "$2" = "$3" ] && echo "ok   $1" || { echo "WRONG $1: got «$2», must be «$3»"; echo x >> $t/bad; }; }
 new(){ w=$p$1; mkdir -p $t/$1 runs/$w; cd $t/$1; git init -q; git config user.name Owner; git config user.email o@o; cp $C/projects/project-ok/*.py .; git add -A; git commit -qm start; git checkout -q -b shapito/$w; $S init > /dev/null; d=docs/shapito/$w
  doc(){ $S new -kind $1 -work $w -path $d/$1.md ${3:+-from $3} -as author > /dev/null; printf "$2" >> $d/$1.md; i=$(sed -n 's/^id: //p' $d/$1.md); $S revise $i -base 1 -as author > /dev/null; $S check $i > /dev/null; }
  doc context '# c\n\n## Decided\nx\n\n## Rejected\nx\n\n## Direction\nx\n\n## Open\nx\n\n## Sources\nx\n'; c=$i; doc goal '# g\n\n## Problem\nx\n\n## Outcome\nx\n\n## Out of scope\nx\n\n## Assumptions\nx\n' $c@2; g=$i; $S approve $g -rev 2 -as owner > /dev/null
  doc spec '# s\n\n### REQ-1 a\nProblem: x\n- AC-1.1 WHEN a THEN b SHALL c. Check: d\n- AC-1.2 WHEN a THEN b SHALL c. Check: d\n- AC-1.3 WHEN a THEN b SHALL c. Check: d\n\n## Limits\nx\n' $g@2,$c@2; rm -f .sdd/lock; git add -A; git commit -qm spec; git checkout -q master 2> /dev/null || git checkout -q main; cd "$H"
  echo '{"say":"x","order":{"path":"spec","task":"x","for_whom":"me","if_wrong":"x","importance":"x","urgency":"x","check":"none"}}' > runs/$w/order.json; printf %s $t/$1 > runs/$w/project-path; printf %s shapito/$w > runs/$w/delivered; : > runs/$w/journal.jsonl; }
-plans(){ R=runs/$p$1; mkdir -p $R; printf '%s\n' ${2:-stories-good} > $R/plans-author-stories; printf '%s\n' ${3:-design-good} > $R/plans-author-design; printf '%s\n' ${4:-tasks-good} > $R/plans-author-tasks; printf '%s\n' ${5:-judge-accept} > $R/plans-acceptor-design
+plans(){ R=runs/$p$1; mkdir -p $R; printf '%s\n' ${2:-stories-good} > $R/plans-author-stories; printf '%s\n' ${3:-design-good} > $R/plans-author-design; printf '%s\n' ${4:-tasks-good} > $R/plans-author-tasks; echo judge-stories-accept > $R/plans-acceptor-stories; printf '%s\n' ${5:-judge-accept} > $R/plans-acceptor-design
  printf '%s\n' ${6:-acceptor-accept} > $R/plans-acceptor; printf '%s\n' ${7:-coder-line} > $R/plans-task-coder; echo coder-line > $R/plans-coder; echo acceptor-accept > $R/plans-task-acceptor; echo tester-part > $R/plans-task-tester; }
 go(){ printf "$2" | python3 "$F/ask.py" $p$1 >> $t/$1.out 2>&1; echo $?; }
 n(){ wc -l | tr -d ' '; }
@@ -40,10 +40,14 @@ odd(){ new e; plans e-s1 stories-good "design-good design-short design-short des
  (cd $F; python3 -c "import json,plan,place;P=plan.Plan('${p}e-s1');S=place.RUNS/'${p}e-s1-t1-1';S.mkdir();(S/'project-path').write_text(str(P.P));(S/'order.json').write_text(json.dumps(P.task_order(1)));(place.RUNS/'${p}e-s1-t2-1').mkdir()"); for i in 1 2; do for f in $E/plans-task-*; do mkdir -p runs/${p}e-s1-t$i-1; cp $f runs/${p}e-s1-t$i-1/$(basename $f | sed 's/-task//'); done; done
  (cd $F; python3 order.py need ${p}e-s1-t1-1 path-task > $t/need 2>&1); is "a real task gets through the door before its copy is made" "$? $(cat $t/need | tail -1)" "0 "
  is "cut off before a task began, it still gets built" "$(go e 'да\nда\n') $(ls $E/built-* | n)" "0 2"; }
-back(){ new h; plans h-s1 "stories-good stories-revised"
+back(){ new j; plans j-s1 "stories-fragmented stories-enabler"; printf '%s\n' judge-stories-reject judge-stories-accept > runs/${p}j-s1/plans-acceptor-stories
+ is "semantic rejection repairs the decomposition before showing it to the owner" "$(go j 'да\n') $(began j-s1 author-stories) $(began j-s1 acceptor-stories) $(began j-s1 author-design) $(grep -c ENABLER $t/j.out) $(grep -c 'Create database table' $t/j.out)" "1 2 2 0 1 0"
+ is "both roles use the registered shared contract and the corrected author sees the specific blocker" "$(grep -l 'Epic decomposition contract' runs/${p}j-s1/*-author-stories/brief.md | n) $(grep -l 'Epic decomposition contract' runs/${p}j-s1/*-acceptor-stories/brief.md | n) $(grep -l 'component-only slices' runs/${p}j-s1/*-author-stories/brief.md | n)" "2 2 1"
+ new h; plans h-s1 "stories-good stories-revised"
  is "show the decomposition and wait, no architecture yet" "$(go h 'да\n') $(began h-s1 author-stories) $(began h-s1 author-design) $(grep -c 'PART-1' $t/h.out)" "1 1 0 1"
  is "rejected decomposition returns to analyst and shows the new one" "$(go h 'STORY-WORDS\n') $(began h-s1 author-stories) $(began h-s1 author-design) $(grep -l STORY-WORDS runs/${p}h-s1/*-author-stories/brief.md | n) $(grep -c REVISED-1 $t/h.out)" "1 2 0 1 1"
  is "approval now starts design of the revised story, but no coding" "$(go h 'да\n') $(began h-s1 author-design) $(grep -c 'Часть 1 из 2: REVISED-1' $t/h.out) $(ls runs | grep -c "^${p}h-s1-t")" "1 1 1 0"
+ is "the architect sees the verified approval" "$(grep -l 'explicit story-plan gate is completed' runs/${p}h-s1/*-author-design/brief.md | n)" 1
  new d; plans d-s1 stories-good design-good "tasks-good" judge-accept "acceptor-reject acceptor-accept"; go d 'да\nда\nPLAN-WORDS\n' > /dev/null; is "the plan sent back: designed and cut again" "$(began d-s1 author-design) $(began d-s1 author-tasks) $(grep -l PLAN-WORDS runs/${p}d-s1/*-author-tasks/brief.md | n) $(began d-s1 author-stories)" "2 2 1 1"
  go d 'да\n' > /dev/null; is "the whole part is judged and corrected" "$(began d-s1 acceptor) $(began d-s1 coder)" "2 1"; is "sent back by the owner, then taken" "$(go d 'PART-WORDS\n1\nда\n') $(grep -l PART-WORDS runs/${p}d-s1/*-coder/brief.md | n)" "0 1"; }
 old(){ new f; plans f-s1 stories-good design-good tasks-good judge-accept "acceptor-reject acceptor-accept"; echo acceptor-old > runs/${p}f-s1/plans-task-acceptor; go f 'да\nда\n' > /dev/null; B=runs/${p}f-s1

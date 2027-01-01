@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-n7hsln
 kind: prompt
 work_id: shapito-prompts
-revision: 5
+revision: 6
 created_at: 2026-12-29T18:57:54.497305+07:00
-updated_at: 2027-01-02T09:25:35.777547+07:00
+updated_at: 2027-01-02T13:11:41.222537+07:00
 derived_from: []
 ---
 {
@@ -21,12 +21,13 @@ derived_from: []
   "factory/roles/acceptor-claude.json": "904089560174186b701756632641b48851d3fbe472cbf33217957387c2e57331",
   "factory/roles/acceptor-design.json": "28902577e2ba240ceabc0d72ff2bf08ebf88802b24140f2a847febd3d18164d4",
   "factory/roles/acceptor-spec.json": "a7778d5de1bc322b1e8ed1406bf9471acde8a968523206530a5b7e70ddc409c6",
+  "factory/roles/acceptor-stories.json": "c4551fde7bb37d95a1d5763f6e86d1131fdfadf3a7108401ca8db7200d65b5a1",
   "factory/roles/acceptor.json": "012695e5ac954d3470314d692313ec4861c88287e378b80c38a94b928a43d92e",
   "factory/roles/architect.json": "f36d71fdcc79c5bd5df449b226253eb5e03b76824a439d7f3fa01b8f33914525",
   "factory/roles/author-design.json": "6993b409c89a7f6ded078dfcad3c83d3c9610264f7333f8259804cd0ee798d5a",
   "factory/roles/author-goal.json": "869dfa50cb667807a25d6130724762a50cc9020d7db39a1c2a0457ce3b11efc0",
   "factory/roles/author-spec.json": "e6abbb2477f6cc2546991961c391eb60f8bfa3f26de9305d0ce451e0d185c029",
-  "factory/roles/author-stories.json": "280c7088dd50e844f88ac8d5cfa3d102c677bac40a5bce8ea546d9a115e0c906",
+  "factory/roles/author-stories.json": "6e5d97290847781b4dbfc279688fc259f42317f39d0c527ea83885eb2b9da11c",
   "factory/roles/author-tasks.json": "c3d3cec003a85226b5b4e8e5734c780391924336121d79426afe6c0d12aeb929",
   "factory/roles/check-alone.json": "8fdab5479b1caa625d1bd5031323b36ff243b6cbd89416c92df6d71fc9e0eaa0",
   "factory/roles/check-first.json": "199dece176836dd60e62e6c99daf03f98b6f4969a3da3764d567812ad823a83b",

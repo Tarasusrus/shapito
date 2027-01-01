@@ -116,7 +116,9 @@ def paper(run):
     print(f"\nПрочитать целиком: {D / 'spec.md'}")
 def stories(run):
     p = plan.Plan(run); L = p.data('stories')['stories']
-    print(f"\nОбщий план: {len(L)} частей.\n" + '\n'.join(f"{i}. {x['title']}: {x['why']}" for i, x in enumerate(L, 1)))
+    print(f"\nОбщий план: {len(L)} частей.\n" + '\n'.join(f"{i}. {x['title']} ({x.get('type', 'story')}, ~{x.get('estimated_tasks', '?')} задач): {x['why']}" for i, x in enumerate(L, 1)))
+    reviews = [e for e in events(run) if e.get('role') == 'acceptor-stories' and e.get('event') == 'end' and e.get('outcome') == 'done']
+    if reviews: print('\nНезависимая проверка: ' + (reviews[-1].get('owner') or reviews[-1].get('text') or 'Принято.')[:1200])
     print(f"\nПрочитать целиком: {p.file('stories')}")
 def part(run):
     """Before the building: what the part gives and what it takes. After it: what was built and what the second agent says."""
@@ -211,6 +213,9 @@ while True:
         if (R / 'question.md').exists(): sys.exit(f'Работа вернулась с вопросом. Ответить: shapito do {run}')
         e = [x for x in events(run) if x['event'] == 'end' and x['outcome'] != 'done'][-1:]
         print('Работа остановилась. ' + ('Последнее, что не получилось: ' + str(e[0].get('why') or e[0].get('text', ''))[-900:] if e else 'Её прервали.') + f'\nЗаписи: {R}')
+        if story and not (R / 'stories-agreed').exists() and (R / 'nothing-to-show').exists() and (R / 'nothing-to-show').read_text().strip() == 'stories':
+            reviews = [x for x in events(run) if x.get('role') == 'acceptor-stories' and x.get('event') == 'end' and x.get('outcome') == 'done']
+            if reviews: print('Общий план не принят проверяющим: ' + (reviews[-1].get('owner') or reviews[-1].get('text') or 'Нет решения.')[:1500])
         if not any((R / f).exists() for f in ('review-limit', 'owner-decides')): older(run)
         remarks(run)
         if (R / 'owner-review-hold').exists():

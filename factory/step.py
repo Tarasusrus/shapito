@@ -146,6 +146,12 @@ if role in ('check-first', 'check', 'check-alone'):
                 end(5, 'check-failed', why=why)
 if not r.get('asks', True): task = task.replace(door.ASK, '')
 if (R / 'owner-said.md').exists(): task += '\n\nThe owner has seen the work, sent it back and said this. It is a part of the task and stands above what was said before:\n' + (R / 'owner-said.md').read_text()
+if role in ('author-design', 'acceptor-design', 'author-tasks') and O.get('path') == 'story':
+    work = run.rsplit('-s', 1)[0]
+    signed = place.RUNS / (work + '-s1') / 'stories-agreed'
+    story_file = proj / papers.folder(proj, work) / 'stories.md'
+    if signed.is_file() and story_file.is_file() and signed.read_text() == git('hash-object', str(story_file), check=True).stdout.strip():
+        task += '\n\nThe owner has approved the exact overall decomposition shown in stories.md. The explicit story-plan gate is completed. Earlier directions to wait for that approval are satisfied; proceed only with the current design or tasks, not implementation.'
 if r.get('reads_notes') and (R / 'notes').exists(): task += '\n\nThe work was returned:\n' + (R / 'notes').read_text()
 for who in r.get('reads_from', []):
     if (R / f'notes-{who}.md').exists(): task += f'\n\n# Notes of the {who}\n\n' + (R / f'notes-{who}.md').read_text()
@@ -239,6 +245,9 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     try: J = t['form'] or json.loads(text)
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
+    if role == 'acceptor-stories':
+        from plan import story_review_error
+        if error := story_review_error(J): end(3, 'broke', why=error, **info)
     if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)))):
         end(3, 'broke', why=error, **info)
     report = J.get('report', '')

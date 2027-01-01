@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "run",
+  "input": {
+   "command": "cat docs/shapito/*/stories.md || cat shapito-docs/*/stories.md"
+  }
+ },
+ {
+  "say": "{\"verdict\": \"accept\", \"receipt\": \"none\", \"report\": \"REMARK: the title could be shorter; the coherent slices and measurable enabler are acceptable.\", \"owner\": \"План соответствует требованиям.\"}"
+ }
+]
