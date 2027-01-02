@@ -61,7 +61,7 @@ class RegistryTests(unittest.TestCase):
                                     dict(id='I', criterion_id=None, kind='suggestion', title='Idea', impact='x', reproduction=None)], 'w-s1', '')
         self.assertEqual([(e['n'], e['score'], e['proven']) for e in entries],
                          [('D-1', 6, 'confirmed'), ('D-2', 8, 'hypothetical'), ('D-3', 10, 'idea')])
-        self.assertEqual(registry.add(entries, [finding('F1', 7)], 'w-s2', ''), entries)  # delivered twice
+        self.assertEqual(registry.add(entries, [finding('F1', 7)], 'w-s1', ''), entries)  # delivered twice
         text = registry.render(entries)
         for words in ('Подтверждённые дефекты (1)', 'Гипотетические риски (1)', 'Будущие доработки (1)', 'w-s1', 'Воспроизвести: Run it.'):
             self.assertIn(words, text)
@@ -88,6 +88,16 @@ class RegistryTests(unittest.TestCase):
             path.write_text('edited by hand')
             with self.assertRaises(registry.Broken):
                 registry.load(project)
+
+    def test_a_cause_with_three_cases_is_named(self):
+        entries = registry.add([], [finding('F1', 7), finding('F2', 7)], 'w-s1', '')
+        self.assertEqual(registry.repeated(entries), '')
+        again = {**finding('F2', 7), 'title': 'The same in other words'}
+        self.assertEqual(registry.repeated(registry.add(entries, [again], 'w-s1', '')), '')
+        entries = registry.add(entries, [finding('F3', 7), finding('F4', 7, root='s')], 'w-s2', '')
+        self.assertEqual(registry.repeated(entries), '- r: Finding F1; Finding F2; Finding F3')
+        self.assertIn('пора менять подход', registry.render(entries))
+        self.assertEqual(registry.repeated([dict(root='r', title='old entry')]), '')
 
     def test_old_reviews_are_read(self):
         old = finding(score=2)

@@ -60,12 +60,28 @@ class Outcomes(Work):
             self.assertEqual(review.validate(got, ([], [], '', {'AC-1'})), '', (case, harm))
             self.assertEqual(got['verdict'], verdict, (case, harm))
 
-    def test_one_cause_stops_repairs_before_the_budget_is_out(self):
-        self.reviewed(answer(finding('A', root='c'), finding('B', root='c'), finding('C', root='c')))
-        self.assertTrue(review.exhausted(self.R))
+    def test_one_cause_asks_for_another_design_once_and_then_for_the_owner(self):
+        three = answer(finding('A', root='c'), finding('B', root='c'), finding('C', root='c'))
+        self.reviewed(three)
         self.assertEqual(review.outcome(self.R), 'REDESIGN')
-        self.reviewed(answer(finding('A', root='c'), finding('A', root='c'), finding('B', root='c')))
+        self.assertFalse(review.exhausted(self.R))  # the next work is the other design
+        for words in ('one cause, «c»', 'change the design', 'Finding A', 'Finding C'):
+            self.assertIn(words, review.redesign(self.R))
+        self.log(dict(role='coder', event='redesign', cause='c', after=1))
+        self.assertFalse(review.exhausted(self.R))  # no review has seen it yet: a failed check may still be repaired
+        self.reviewed(three, three)
+        self.assertTrue(review.exhausted(self.R))
+        self.log(dict(role='owner', event='returned', after=0), dict(role='coder', event='redesign', cause='other', after=0))
+        self.assertFalse(review.exhausted(self.R))  # a second cause has its own try
+        (self.R / 'journal.jsonl').write_text('')
+        self.reviewed(three, answer(finding('D', root='other')))  # the cause is gone
         self.assertFalse(review.exhausted(self.R))
+        self.assertEqual(review.redesign(self.R), '')
+
+    def test_different_causes_ask_for_no_other_design(self):
+        self.reviewed(answer(finding('A', root='a'), finding('B', root='b'), finding('C', root=None), finding('D', root='a')))
+        self.assertEqual(review.redesign(self.R), '')
+        self.assertEqual(review.outcome(self.R), 'REWORK')
 
     def test_time_and_tokens_stop_repairs(self):
         self.reviewed(answer(finding()))

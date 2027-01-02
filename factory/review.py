@@ -130,13 +130,30 @@ def over_budget(run):
 
 
 def one_cause(run):
-    """The cause that showed itself in too many different defects, or None."""
+    """The cause the last review still returns the work for, after it showed itself in too many different defects."""
     seen = {}
     for entry in history(run)[since_return(run)[1]:]:
         for finding in blockers(entry):
             if finding.get('root'):
                 seen.setdefault(finding['root'], set()).add(finding['id'])
-    return next((root for root, ids in seen.items() if len(ids) >= ONE_CAUSE), None)
+    now = {f.get('root') for f in blockers(history(run)[-1])} if seen else set()
+    return next((root for root, ids in seen.items() if len(ids) >= ONE_CAUSE and root in now), None)
+
+
+def redesigned(run):
+    """Whether another design for this cause was tried since the owner's last words: a reviewer has seen what came of it."""
+    root, seen = one_cause(run), len(history(run))
+    return any(e.get('event') == 'redesign' and e.get('cause') == root and seen > e.get('after', 0) for e in since_return(run)[0])
+
+
+def redesign(run):
+    """What the author is told when one cause keeps coming back: another design, not another patch."""
+    root = one_cause(run)
+    if root is None:
+        return ''
+    every = {f['id']: f for entry in history(run)[since_return(run)[1]:] for f in blockers(entry) if f.get('root') == root}
+    return (f'These are different defects of one cause, «{root}». Do not patch the last one: change the design so that the whole class cannot happen, '
+            'for example allow what is known instead of forbidding what was found, or use a standard parser instead of your own.\n\n' + describe(list(every.values())))
 
 
 def exhausted(run):
@@ -145,7 +162,7 @@ def exhausted(run):
     # A repair still gets the check and the review it was made for.
     if reviews >= most:
         return True
-    return not pending(run) and (repairs >= most_repairs or bool(reviews) and (over_budget(run) or one_cause(run) is not None))
+    return not pending(run) and (repairs >= most_repairs or bool(reviews) and (over_budget(run) or one_cause(run) is not None and redesigned(run)))
 
 
 def outcome(run):

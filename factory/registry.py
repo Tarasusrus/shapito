@@ -6,7 +6,7 @@ import papers
 HARMS = ('leak', 'loss', 'regression')  # harm the change brought returns the work in any round
 PROVEN = {'required': 'confirmed', 'recorded': 'confirmed', 'constructed': 'hypothetical', 'unknown': 'hypothetical', None: 'idea'}
 HEAD = ('# Долг по замечаниям\n\nРаботу из-за них не возвращали. Пишет программа. Случай, встретившийся вживую, заводится задачей; '
-        'три записи с одной причиной значат, что пора менять подход.\n')
+        'три разных случая одной причины значат, что пора менять подход.\n')
 NAMES = {'confirmed': 'Подтверждённые дефекты', 'hypothetical': 'Гипотетические риски', 'idea': 'Будущие доработки'}
 
 
@@ -92,6 +92,10 @@ def settle(answer, previous, debt, contract, agreed_for=()):
     return marked
 
 
+def case_of(part, finding):
+    return f"{part}:{finding['id']}"
+
+
 def add(entries, findings, part, contract, left=()):
     """One entry for one cause, however many inputs showed it; it keeps the worst score and any proof.
     `left` are serious defects a task was saved with at the limit: the review of its part may still return them."""
@@ -106,8 +110,11 @@ def add(entries, findings, part, contract, left=()):
             new['open'] = True
         old = entry_of(entries, f)
         if old is None:
-            entries.append(dict(n=f'D-{len(entries) + 1}', **new))
+            entries.append(dict(n=f'D-{len(entries) + 1}', shown=[f['title']], cases=[case_of(part, f)], **new))
             continue
+        if case_of(part, f) not in old.get('cases', ()):  # a reviewer may word the same case anew
+            old['cases'] = [*old.get('cases', ()), case_of(part, f)]
+            old['shown'] = list(dict.fromkeys([*old.get('shown', [old['title']]), f['title']]))
         if new['score'] < old['score'] or old['contract'] != contract or f.get('reopens'):
             old.update({k: v for k, v in new.items() if k not in ('root', 'part', 'proven')}, score=min(new['score'], old['score']))
         if new['proven'] == 'confirmed':
@@ -120,7 +127,7 @@ def render(entries):
     for kind, name in NAMES.items():
         if found := [e for e in entries if e['proven'] == kind]:
             text += f'\n## {name} ({len(found)})\n\n' + ''.join(
-                f"- {e['n']} {e['title']} ({e['part']}). {e['impact']}" + (f" Воспроизвести: {e['steps']}" if e['steps'] else '') + '\n'
+                f"- {e['n']} {e['title']} ({e['part']}). {e['impact']}" + (f" Разных случаев: {len(e['cases'])}, пора менять подход." if e['root'] and len(e.get('cases', ())) >= REPEATED else '') + (f" Воспроизвести: {e['steps']}" if e['steps'] else '') + '\n'
                 for e in found)
     return text + '\n```json\n' + json.dumps(entries, ensure_ascii=False, indent=1) + '\n```\n'
 
@@ -128,6 +135,13 @@ def render(entries):
 def closed(debt, run):
     """The entries this review may not bring up again: all but those the tasks of this very part were saved with."""
     return [e for e in debt if not (e.get('open') and e['part'].startswith(run + '-t'))]
+
+
+REPEATED = 3  # different cases of one cause in the registry
+
+
+def repeated(entries):
+    return '\n'.join(f"- {e['root']}: {'; '.join(e['shown'])}" for e in entries if e['root'] and len(e.get('cases', ())) >= REPEATED)
 
 
 def told(debt):

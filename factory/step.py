@@ -83,6 +83,12 @@ if code_review or role == 'coder':
 try: debt, agreed_on = (registry.closed(registry.load(proj), run), registry.agreed(proj, run)) if code_review else ([], '')
 except registry.Broken as e: end(2, 'refused', why=str(e))
 if debt: task += '\n\nAlready in the debt registry. Do not report these again. Only with new evidence, a changed contract or a higher severity: then set reopens to the number and say what is new.\n' + registry.told(debt)
+other_design = review.redesign(R) if role == 'coder' else ''
+if other_design: task += '\n\n' + other_design
+if role == 'coder':
+    try: again = registry.repeated(registry.load(proj))
+    except (registry.Broken, SystemExit) as e: end(2, 'refused', why=str(e))
+    if again: task += '\n\nThese causes keep coming back in this project. Where your work touches one, close the whole class, do not add one more case:\n' + again
 if r['program'] != 'command':
     try:
         r = json.loads(sources.bound(role_path))
@@ -182,6 +188,7 @@ t0 = time.time(); keep = R / f'{int(t0*1000)}-{role}'
 log('start', run=keep.name, cause=trace.cause(review.journal_of(R), role), **({'factory': v} if (v := place.version()) else {}), program=r['program'], model=r['model'], **({'depth': depth} if depth else {}), minutes=r['minutes'], granted=native,
     **({'prompts': sources.refs} if sources.refs else {}),
     **({'repair': repairs + 1} if role == 'coder' and completed else {}))
+if other_design: log('redesign', cause=review.one_cause(R), after=len(review.history(R)))  # asked for; tried once a review has seen it
 menv = {**os.environ, **place.MSB_ENV}
 net = ['--no-net'] if (plan and not os.environ.get('SHPT_PROBE_NET')) or not host else ['--tls-intercept', '--net-default-egress', 'deny', '--net-rule', f'allow@{host}:tcp:443', '--secret', {'claude': 'CLAUDE_CODE_OAUTH_TOKEN', 'codex': 'CODEX_TOKEN'}[r['program']] + '@' + host]
 argv = [str(MSB), 'run', '-q', '--stream', '-n', name, '-u', '0', '-m', '2G', '--max-duration', f"{int(r['minutes']*60)}s", *net, '--copy-dir', f'{j}:/job', '--mount-dir', f'{out}:/out', *place.sandbox(), '--', 'python3', '/job/guest/entry.py']
