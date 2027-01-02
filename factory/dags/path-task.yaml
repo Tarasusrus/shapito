@@ -14,7 +14,7 @@ steps:
     depends: [works]
     preconditions: [{condition: "test ${TESTER} = yes"}]
     run: ./go.sh ${RUN} tester
-    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3, 7]}
     continue_on: {skipped: true}
   - id: rounds
     depends: [tester]

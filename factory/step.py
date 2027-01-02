@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
-step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner."""
+step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner, 7 a changed file is not named: the work is kept, ask the same role again."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, review, rules, tongue, order as door, place
 F, MSB = place.F, place.MSB
@@ -10,10 +10,29 @@ def log(kind, **k):
     with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': role, 'event': kind, **k}, ensure_ascii=False) + '\n'); f.flush(); os.fsync(f.fileno())
 def end(code, outcome, **k):
     if code == 4 and outcome != 'old-tests' and r.get('reads_notes'): judge('reject', k['why'])  # the author gets the reason
+    if code == 4 and outcome != 'old-tests' and role.startswith('tester'): (R / f'refused-{role}.md').write_text(k['why'])  # not notes and verdict: those speak to the coder
     log('end', outcome=outcome, **k); print(json.dumps({'outcome': outcome, **k}, ensure_ascii=False)); sys.exit(code)
 def question(q):
     s = R / 'owner-said.md'; (R / 'question.md').write_text(q + ('\n\nThe owner has already seen an earlier version, sent it back and said this. The new order must say it too:\n' + s.read_text() if s.exists() and O.get('path') not in ('story', 'task') else ''))
 def judge(v, notes): (R / 'verdict').write_text(json.dumps({'verdict': v, 'version': git('rev-parse', 'HEAD').stdout.strip()})); (R / 'notes').write_text(notes)
+def spoken_of(f, told, paths):
+    """Whether the notes speak of this file: by its path, or by an end of the path that no other file of `paths` has."""
+    parts = f.split('/'); told = re.sub(r'(?<![\w./-])(/work/|\./)', '', told)  # as the agent sees the project
+    for i in range(len(parts)):
+        short = '/'.join(parts[i:])
+        if i and sum(p == short or p.endswith('/' + short) for p in paths) != 1: continue
+        if re.search(r'(?<![\w./-])' + re.escape(short) + r'(?![\w-]|\.\w)', told): return True
+    return False
+def diff_of(patch, files):
+    """What the kept patch does to these files, for a role that did not keep its memory."""
+    with tempfile.TemporaryDirectory() as d:
+        index = {**os.environ, 'GIT_INDEX_FILE': d + '/index'}
+        git('read-tree', 'HEAD', env=index, check=True); git('apply', '--cached', patch, env=index, check=True)
+        each = max(20000 // len(files), 1000); shown = []
+        for f in files:  # a file may be in any encoding, and one long file must not hide the others
+            got = subprocess.run(['git', '-C', str(proj), 'diff', '--cached', '--no-renames', '--no-ext-diff', '--no-textconv', 'HEAD', '--', f], env=index, capture_output=True, check=True).stdout.decode(errors='replace')
+            shown.append(got if len(got) <= each else got[:each] + f'\n[the rest of {f} is cut off]\n')
+        return ''.join(shown)
 def missing(rc, tail): return rc == 127 and re.search(r": [^/\s:]+: (?:command )?not found|env: .?[^/\s:]+: No such file", tail)  # a program that is not there, not a script of the project that is yet to be written
 def git(*a, **k): return subprocess.run(['git', '-C', str(proj), '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, **k)
 BASE = os.environ.get('BASE', 'project')
@@ -75,6 +94,13 @@ try: I = instruments.of(role, O.get('path'), R / 'strategy.json' if os.environ.g
 except (instruments.Bad, passports.BadPrompt) as e: end(2, 'refused', why=str(e))
 if set(I) & set(r.get('stages', {})): end(2, 'refused', why=f"an instrument has the name of a stage: {sorted(set(I) & set(r['stages']))}")
 if I: r['stages'] = {**I, **r.get('stages', {})}; r['tools'] = [*r['tools'], 'stage']  # an instrument is a stage: no receipt, no work
+kept = R / f'unnamed-{role}.json'
+behind = [R / n for n in ('owner-said.md', f'refused-{role}.md', *(f'notes-{who}.md' for who in r.get('reads_from', [])))]
+asked_for = hashlib.sha256('\0'.join([task, *(f.read_text() if f.exists() else '' for f in behind)]).encode()).hexdigest()  # new words to the role: kept work does not answer them
+unnamed = json.loads(kept.read_text()) if kept.exists() else None
+if unnamed and (unnamed['version'] != git('rev-parse', 'HEAD').stdout.strip() or unnamed['task'] != asked_for or unnamed['asked'] >= 2): kept.unlink(); unnamed = None  # the project or the task moved on, or asking did not help: the work is done anew
+if unnamed:  # the work is kept, only the words are missing
+    I = {}; r.update(stages={}, must_call=[], tools=['read', 'write'], asks=False, minutes=min(r['minutes'], 5), here='Your work is finished and kept outside. /work holds the version before your work: your changes are in the task. Change nothing there, it is thrown away. Write only /notes/tests.md.')
 bad = [t for t in r['tools'] if t not in T] + [t for t in r['must_call'] if t not in r['tools']]
 texts = []
 if r['program'] != 'command':
@@ -118,6 +144,8 @@ if '@PAPERS@' in (r['here'] or ''):
     try: r['here'] = r['here'].replace('@PAPERS@', f'/work/{papers.folder(proj, run)}')
     except SystemExit as e: end(2, 'refused', why=str(e))
 if '@SPEC@' in (r['here'] or ''): r['here'] = r['here'].replace('@SPEC@', f"/work/{papers.folder(proj, run.rsplit('-s', 1)[0])}")
+if (R / f'refused-{role}.md').exists(): task += '\n\nYour last work was refused and thrown away:\n' + (R / f'refused-{role}.md').read_text()
+if unnamed: task = 'The work was not taken yet for one reason: these files were changed or deleted and your notes do not name them. In /notes/tests.md name each one by its whole path and say why.\n\n' + '\n'.join('- ' + f for f in unnamed['silent']) + '\n\nWhat the kept work does to them:\n```diff\n' + diff_of(unnamed['patch'], unnamed['silent']) + '```'
 prompt = '\n\n'.join(texts + (['# Here\n\n' + r['here'].replace('@CHECK@', '`' + check + '`')] if r['here'] else []) + ([instruments.told(I)] if I else []) + [tongue.told(r.get('for_owner'))])
 native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
@@ -205,6 +233,9 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
         criteria = '\n'.join(f"{row['id']} {row['status']}: {row['evidence']}" for row in J['criteria'])
         report = '\n\n'.join(filter(None, (criteria, review.describe(J['findings']))))
     text = f"{report}\nreceipt {J.get('receipt', '')}"; info['text'] = report; info['owner'] = '\n'.join(filter(None, (code_review and review.marks(J), str(J.get('owner') or ''))))
+if unnamed:  # only the words of this run count: the files are those of the run that did the work
+    E_.update(files=unnamed['files'], deleted=unnamed['deleted']); shutil.copy(unnamed['patch'], keep / 'patch')
+    (keep / 'notes.md').write_text(unnamed['notes'] + '\n\n' + ((keep / 'notes.md').read_text() if (keep / 'notes.md').exists() else ''))
 def theirs(f): return os.path.lexists(proj / f) and (not git('cat-file', '-e', f"{(R / 'base').read_text()}:{f}").returncode or set(git('log', '--format=%s', (R / 'base').read_text() + '..HEAD', '--', f).stdout.split('\n')[:-1]) != {role.split('-')[0]})  # somebody else wrote it or changed it
 old = (keep / 'old-tests.md').read_text() if (keep / 'old-tests.md').exists() and r.get('must_not_touch') else ''
 old = old if any(pathlib.Path(f).name in old for d in r.get('must_not_touch', []) for f in git('-c', 'core.quotepath=false', 'ls-files').stdout.split('\n') if f and place.hits(f, d) and theirs(f)) else ''  # it must name a test that was there
@@ -224,14 +255,19 @@ if old and last['rc']:  # the author says an old test contradicts the task. The 
     shutil.copy(keep / 'patch', R / 'waiting.patch'); (R / f'notes-{role}.md').write_text(old); end(4, 'old-tests', why=old[:600], **info)
 told = (keep / 'notes.md').read_text() if (keep / 'notes.md').exists() else ''
 mine = [f for f in E_['files'] if any(place.hits(f, d) for d in r.get('explains', [])) and os.path.lexists(proj / f)]
-silent = [f for f in mine if not re.search(r'(?<![\w./-])' + re.escape(f) + r'(?![\w-]|\.\w)', told)]
-if silent: end(4, 'refused-result', why=f'changed or deleted without a word in the notes: {silent}', **info)
+paths = {f for f in git('ls-files', '-z').stdout.split('\0') if f} | set(E_['files'])
+silent = [f for f in mine if not spoken_of(f, told, paths)]
+if silent:
+    shutil.copy(keep / 'patch', R / f'unnamed-{role}.patch')
+    kept.write_text(json.dumps({'version': head, 'task': asked_for, 'asked': unnamed['asked'] + 1 if unnamed else 0, 'patch': str(R / f'unnamed-{role}.patch'), 'files': E_['files'], 'deleted': E_['deleted'], 'notes': told, 'silent': silent}, ensure_ascii=False))
+    end(7, 'unnamed', why=f'changed or deleted without a word in the notes: {silent}', **info)
 if mine: log('old-files', changed=[f for f in mine if f not in E_['deleted']], deleted=[f for f in mine if f in E_['deleted']])
 if E_['files']:
     a = git('apply', '--index', str(keep / 'patch'))
-    if a.returncode: end(4, 'refused-result', why=a.stderr[-200:], **info)
+    if a.returncode: kept.unlink(missing_ok=True); end(4, 'refused-result', why=a.stderr[-200:], **info)
     git('commit', '-qm', role.split('-')[0])
 if (keep / 'notes.md').exists(): shutil.copy(keep / 'notes.md', R / f'notes-{role}.md')
+for f in (kept, R / f'unnamed-{role}.patch', R / f'refused-{role}.md'): f.unlink(missing_ok=True)
 if code_review:
     entry = review.record(R, J, head, keep.parent.name, completed + 1)
     info['review_round'] = entry['round']

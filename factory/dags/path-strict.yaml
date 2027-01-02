@@ -20,7 +20,7 @@ steps:
   - id: tester
     depends: [architect]
     run: ./go.sh ${RUN} tester
-    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3, 7]}
   - id: said
     depends: [tester]
     run: python3 said.py ${RUN}

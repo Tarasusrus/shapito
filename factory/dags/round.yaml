@@ -11,7 +11,7 @@ steps:
     depends: [coder]
     preconditions: [{condition: "test $(./last.sh ${RUN} coder) = old-tests"}]
     run: ./go.sh ${RUN} tester-old
-    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3]}
+    retry_policy: {limit: 2, interval_sec: 1, exit_code: [3, 7]}
     continue_on: {skipped: true}
   - id: rejoin
     depends: [old]
