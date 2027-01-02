@@ -87,6 +87,14 @@ class TimingTests(unittest.TestCase):
                               env={**os.environ, 'SHPT_JOB': str(home / 'job.json'), 'PATH': f'{home}:/usr/bin:/bin'})
         self.assertIn('timed out after 1 seconds', done.stdout)
 
+    def test_what_the_agent_runs_leaves_no_compiled_files(self):
+        """A compiled file changes the tree under a running stage, and the receipt of the tests is then void."""
+        asked = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                            'params': {'name': 'run', 'arguments': {'command': 'echo flag=$PYTHONDONTWRITEBYTECODE'}}})
+        clean = {k: v for k, v in os.environ.items() if k != 'PYTHONDONTWRITEBYTECODE'}
+        done = subprocess.run([sys.executable, FACTORY / 'guest/mcp.py', 'run'], input=asked + '\n', capture_output=True, text=True, timeout=30, env=clean)
+        self.assertIn('flag=1', done.stdout)
+
     def test_the_sandbox_gets_the_same_limit(self):
         for name, words in (('step.py', "'stage_sec': stage_sec"), ('step.py', "log('stage-timeout'"), ('guest/stage.py', "get('stage_sec', 300)"),
                             ('guest/stage.py', 'timeouts.jsonl'), ('guest/entry.py', "job['stage_sec'] + 30")):

@@ -1,4 +1,5 @@
 import sys, json, subprocess, os, re
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"  # what the agent runs must not leave compiled files in the project: they void the tests receipt
 allowed = sys.argv[1].split(',') if sys.argv[1] else []
 try: STAGE = json.load(open(os.environ.get('SHPT_JOB', '/job/job.json')))['stage_sec']  # how long one run of the tests may take
 except (OSError, KeyError, ValueError): STAGE = 300
