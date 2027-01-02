@@ -172,7 +172,7 @@ class Plan(papers.Papers):
     def task_order(s, k):
         d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
         rel = lambda n: str(s.file(n).relative_to(s.P)); part = lambda head, body: f'\n\n{head}\n{body}' if body else ''
-        required, later = s.review_scope(k)
+        required, later = Plan.review_scope(s, k)
         t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later and c not in x['closes']])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
         t += part('Acceptance contract, agreed before the code. For the criteria below it is the whole bar: a failure inside it is a defect, an input outside it is a change of the requirements and no defect of this task, unless it loses data or gives away a secret.', contract.text(d.get('contract', []), [*x['closes'], *(c for c in x['keeps'] if c not in later)], dos(L[:k]), dos(L[k:])))
