@@ -52,9 +52,11 @@ try:
             # The approved plan may explicitly skip a review for a simple task,
             # but there must be an actual successful check-alone on this version.
             events, _ = review.since_return(R)
-            if not (path == 'task' and (R / 'reviewed').is_file() and (R / 'reviewed').read_text() == 'no'
+            if not (review.task_receipt_covers(R, required) and path == 'task' and (R / 'reviewed').is_file() and (R / 'reviewed').read_text() == 'no'
                     and any(e.get('role') == 'check-alone' and e.get('event') == 'end' and e.get('outcome') == 'done'
-                            and e.get('version') and h.startswith(e['version']) for e in events)):
+                            and e.get('version') and h.startswith(e['version'])
+                            and (not any(c.startswith('TC-') for c in required) or
+                                 e.get('checked_version') == h and e.get('check_command') == json.loads((R / 'order.json').read_text())['order']['check']) for e in events)):
                 criterion_refusal('no structured review of the approved criteria')
         else:
             criterion_refusal('no structured review of the approved criteria')

@@ -84,6 +84,47 @@ class Outcomes(Work):
         self.assertEqual(review.redesign(self.R), '')
         self.assertEqual(review.outcome(self.R), 'REWORK')
 
+    def test_confirmed_cause_identity_ignores_labels_but_not_cases_or_invariants(self):
+        import registry
+        def telemetry(identifier, label, case_id, cause='optional-read', component='telemetry.reader', status='required'):
+            return {**finding(identifier, case=status, root=label), 'identity': dict(
+                invariant_id='AC-1', component=component, cause_id=cause, case_id=case_id,
+                evidence='The same missing-field invariant at the reader boundary.'),
+                'reproduction': dict(steps='Exercise ' + case_id, expected='Fallback', actual='Crash')}
+        missing = telemetry('F1', 'missing metadata', 'missing')
+        renamed = telemetry('F2', 'no telemetry', 'missing')
+        partial = telemetry('F3', 'incomplete attributes', 'partial')
+        invalid = telemetry('F4', 'malformed payload', 'invalid')
+        unrelated = telemetry('F5', 'missing metadata', 'other', cause='unrelated-write')
+        hypothetical = telemetry('F6', 'new wording', 'hypothetical', status='constructed')
+        ambiguous = {**telemetry('F7', 'missing metadata', 'unknown'), 'identity': None}
+        for extra in (renamed, unrelated, hypothetical, ambiguous):
+            self.reviewed(answer(missing, partial), answer(extra))
+            self.assertIsNone(review.one_cause(self.R), extra)
+            self.assertNotEqual(review.outcome(self.R), 'REDESIGN')
+        self.reviewed(answer(missing), answer(renamed, partial), answer(invalid))
+        self.assertEqual(review.one_cause(self.R), registry.cause_key(missing))
+        self.assertEqual(review.outcome(self.R), 'REDESIGN')
+        self.assertIn('change the design', review.redesign(self.R))
+        entries = registry.add([], [missing, renamed, partial, unrelated, hypothetical, ambiguous, invalid], 'w-s1', 'contract')
+        self.assertEqual(len(entries), 3)
+        self.assertEqual(entries[0]['cases'], ['missing', 'partial', 'invalid'])
+        self.assertEqual(set(entries[0]['case_evidence']), {'missing', 'partial', 'invalid'})
+        self.assertEqual(entries[1]['cases'], ['other'])
+        self.assertEqual(entries[2]['cases'], [])
+        # A closed/resolved causal class never triggers redesign solely from history.
+        self.reviewed(answer(missing, partial, invalid), answer(unrelated))
+        self.assertIsNone(review.one_cause(self.R))
+        # An explicit historical mapping must match the invariant/component and the same reproduction keeps its ID.
+        known = ([answer(missing)], [], '')
+        def judged(f):
+            return review.validate(answer({k: v for k, v in f.items() if k != 'severity'}), known, required=['AC-1'], identities=True)
+        self.assertEqual(judged(renamed), '')
+        self.assertTrue(judged({**renamed, 'identity': {**renamed['identity'], 'invariant_id': 'AC-UNKNOWN'}}))
+        self.assertTrue(judged(telemetry('F8', 'different component', 'partial', component='other')))
+        self.assertTrue(judged({**renamed, 'identity': {**renamed['identity'], 'case_id': 'renamed-case'}}))
+        self.assertEqual(judged(ambiguous), '')
+
     def test_time_and_tokens_stop_repairs(self):
         self.reviewed(answer(finding()))
         for spent in (dict(sec=review.MAX_MINUTES * 60), dict(usage={'in': review.MAX_MTOKENS * 10**6, 'out': 0})):

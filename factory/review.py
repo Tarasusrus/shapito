@@ -135,10 +135,20 @@ def one_cause(run):
     seen = {}
     for entry in history(run)[since_return(run)[1]:]:
         for finding in blockers(entry):
-            if finding.get('root'):
-                seen.setdefault(finding['root'], set()).add(finding['id'])
-    now = {f.get('root') for f in blockers(history(run)[-1])} if seen else set()
+            if (cause := registry.cause_key(finding)) and (case := registry.case_key(finding)) and registry.confirmed(finding):
+                seen.setdefault(cause, set()).add(case)
+    now = {registry.cause_key(f) for f in blockers(history(run)[-1])} if seen else set()
     return next((root for root, ids in seen.items() if len(ids) >= ONE_CAUSE and root in now), None)
+
+
+def identities_told(previous):
+    seen = {}
+    for entry in previous:
+        for f in entry['findings']:
+            if f.get('identity'):
+                cause = registry.cause_key(f)
+                seen.setdefault(cause, set()).add(registry.case_key(f))
+    return '\n'.join(f"{cause}: known cases {', '.join(sorted(cases))}" for cause, cases in seen.items())
 
 
 def redesigned(run):
@@ -152,7 +162,7 @@ def redesign(run):
     root = one_cause(run)
     if root is None:
         return ''
-    every = {f['id']: f for entry in history(run)[since_return(run)[1]:] for f in blockers(entry) if f.get('root') == root}
+    every = {f['id']: f for entry in history(run)[since_return(run)[1]:] for f in blockers(entry) if registry.cause_key(f) == root}
     return (f'These are different defects of one cause, «{root}». Do not patch the last one: change the design so that the whole class cannot happen, '
             'for example allow what is known instead of forbidding what was found, or use a standard parser instead of your own.\n\n' + describe(list(every.values())))
 
@@ -173,11 +183,15 @@ def outcome(run):
         return None
     last = reviews[-1]
     if last['verdict'] == 'accept':
+        if any(row['status'] != 'met' for row in last.get('criteria', ())) and any(row['id'].startswith('TC-') for row in last.get('criteria', ())):
+            return 'ESCALATED'
         return 'ACCEPTED_WITH_FINDINGS' if last['findings'] else 'ACCEPTED'
     if last['verdict'] == 'undecided':
         return 'ESCALATED'  # missing consequential evidence is not a non-blocking finding
     if blockers(last):
         return 'REDESIGN' if one_cause(run) else 'ESCALATED' if exhausted(run) else 'REWORK'
+    if any(row['status'] == 'unchecked' for row in last.get('criteria', ())):
+        return 'ESCALATED'
     return 'ACCEPTED_WITH_FINDINGS' if exhausted(run) else 'REWORK'  # old reject records without blockers
 
 
@@ -246,9 +260,28 @@ def expected(run):
         part, k = name, None
     p = Plan(part); p.P = run / 'project'
     required, _ = p.review_scope(k)
+    version = w.get('review_scope_version')
+    if 'review_scope_version' in w:
+        if type(version) is not int or version != 1 or 'review_criteria' not in w:
+            raise ValueError('unknown or incomplete review scope version')
+        if k is not None:
+            checks = p.task_checks(k)
+            if not checks: raise ValueError('approved task has no checks')
+            required += list(checks)
     if 'review_criteria' in w and w['review_criteria'] != required:
         raise ValueError('the criterion scope differs from the approved order')
     return required
+
+
+def task_receipt_covers(run, required):
+    if not any(c.startswith('TC-') for c in required):
+        return True  # the legacy path already has its own exact-version receipt check
+    from plan import Plan, check_covers_task
+    w = json.loads((run / 'order.json').read_text())
+    part, tail = run.name.rsplit('-t', 1); k = int(tail.split('-')[0])
+    p = Plan(part); p.P = run / 'project'
+    d = p.data('tasks')
+    return w['order']['check'] == d['check'] and check_covers_task(d, d['tasks'][k - 1])
 
 
 def criteria_error(answer, required):
@@ -274,7 +307,7 @@ def criteria_error(answer, required):
     return ''
 
 
-def validate(answer, known=None, required=None):
+def validate(answer, known=None, required=None, identities=False):
     """Check relationships the provider schema cannot encode, and validate fallback JSON.
     `known` is (earlier reviews, the registry, the contract): with it the program marks what may not return the work."""
     if not has_keys(answer, 'verdict receipt criteria findings owner'):
@@ -293,14 +326,38 @@ def validate(answer, known=None, required=None):
             return 'duplicate criterion or invalid criterion status'
         criteria.add(row['id'])
     findings, lowered = set(), False
+    anchors = {}
+    proofs = {}
+    for f in [f for entry in (known[0] if known else []) for f in entry['findings']] + (known[1] if known else []):
+        if ident := f.get('identity'):
+            anchors.setdefault(ident['cause_id'], set()).add(registry.cause_key(f))
+            if f.get('reproduction'):
+                proofs.setdefault((registry.cause_key(f), json.dumps(f['reproduction'], sort_keys=True)), ident['case_id'])
     for row in answer['findings']:
         if isinstance(row, dict):
+            identity_present = 'identity' in row or identities
+            identity = row.pop('identity', None)
             row.pop('severity', None)  # the program counts it from the score, nobody says it
             row.pop('late', None)
             extra = {k: row.pop(k, None) for k in ('root', 'harm', 'reopens')}  # older reviews do not have them
         if not has_keys(row, 'id criterion_id kind score area case origin base_result title impact reproduction owner_note'):
             return 'invalid finding'
         row.update(extra)
+        if identity_present:
+            row['identity'] = identity
+        if identity is not None:
+            if (not has_keys(identity, 'invariant_id component cause_id case_id evidence') or not all(nonempty(v) for v in identity.values())
+                    or row['kind'] != 'defect' or row['criterion_id'] is None or row['criterion_id'] not in criteria or identity['invariant_id'] not in (required if required is not None else criteria)):
+                return 'cause identity needs an approved criterion, component, cause ID, case ID and mapping evidence'
+            cause = registry.cause_key(row)
+            if anchors.get(identity['cause_id'], {cause}) != {cause}:
+                return 'cause ID maps to a different or ambiguous invariant/component; use null for an unknown mapping'
+            anchors.setdefault(identity['cause_id'], set()).add(cause)
+            if row.get('reproduction'):
+                proof = (cause, json.dumps(row['reproduction'], sort_keys=True))
+                if proofs.get(proof, identity['case_id']) != identity['case_id']:
+                    return 'the same reproduction must keep its case ID'
+                proofs[proof] = identity['case_id']
         if extra['harm'] not in (None, *registry.HARMS) or any(extra[k] is not None and not nonempty(extra[k]) for k in ('root', 'reopens')):
             return 'harm is leak, loss, regression or null; root and reopens are text or null'
         if not all(nonempty(row[k]) for k in ('id', 'title', 'impact')) or row['id'] in findings:

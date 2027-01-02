@@ -68,7 +68,8 @@
      "owner_note",
      "root",
      "harm",
-     "reopens"
+     "reopens",
+     "identity"
     ],
     "properties": {
      "id": {
@@ -198,6 +199,41 @@
       "type": [
        "string",
        "null"
+      ]
+     },
+     "identity": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "invariant_id",
+         "component",
+         "cause_id",
+         "case_id",
+         "evidence"
+        ],
+        "properties": {
+         "invariant_id": {
+          "type": "string"
+         },
+         "component": {
+          "type": "string"
+         },
+         "cause_id": {
+          "type": "string"
+         },
+         "case_id": {
+          "type": "string"
+         },
+         "evidence": {
+          "type": "string"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
       ]
      }
     }

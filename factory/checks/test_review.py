@@ -163,6 +163,80 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'differs'):
             review.expected(self.run_dir)
 
+    def versioned_telemetry_scope(self, exact_command=False):
+        import plan
+        self.approved_scope()
+        task = self.project / 'docs/shapito/work-s1/tasks.md'
+        doc = json.loads(task.read_text().split('```json\n')[1].split('\n```')[0])
+        checks = [{'do': 'Optional telemetry: ' + case, 'see': 'Safe fallback', 'new': True}
+                  for case in ('missing', 'partial', 'invalid')]
+        if exact_command: checks = [{'do': 'python3 test_project.py', 'see': 'exit 0', 'new': False}]
+        doc['tasks'][1] = dict(id='optional', closes=[], advances=[], keeps=[], check=checks)
+        doc['check'] = 'python3 test_project.py'
+        task.write_text('```json\n' + json.dumps(doc) + '\n```\n')
+        p = plan.Plan('work-s1'); p.P = self.project
+        ids = list(p.task_checks(2))
+        w = json.loads((self.run_dir / 'order.json').read_text())
+        w.update(review_scope_version=1, review_criteria=ids)
+        w['order']['check'] = doc['check']
+        (self.run_dir / 'order.json').write_text(json.dumps(w))
+        self.git(self.project, 'add', '-A'); self.git(self.project, 'commit', '-qm', 'approved checks')
+        return ids
+
+    def test_optional_telemetry_no_story_ac_requires_all_three_task_checks_and_gate(self):
+        ids = self.versioned_telemetry_scope()
+        self.assertEqual(review.expected(self.run_dir), ids)
+        self.assertEqual(len(ids), 3)
+        self.assertTrue(all(c.startswith('TC-2-') for c in ids))
+        head = self.git(self.project, 'rev-parse', 'HEAD')
+        self.verdict(head, 'accept')
+        (self.run_dir / 'reviewed').write_text('no')
+        self.journal(dict(role='check-alone', event='end', outcome='done', version=head))
+        def gate(): return subprocess.run([sys.executable, FACTORY / 'merge.py', self.run_dir.name, 'gate'], env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(gate().returncode, 0)  # generic project suite is not evidence of these scenarios
+        rows = [dict(id=c, status='met', evidence='Observed the safe fallback.') for c in ids]
+        for invalid in ([], rows[:2], [*rows, rows[0]], [*rows[:2], {**rows[2], 'status': 'unchecked'}], [*rows[:2], {**rows[2], 'status': 'failed'}]):
+            reply = {**answer(verdict='accept', status='met'), 'criteria': invalid}
+            self.assertTrue(review.validate(reply, required=ids), invalid)
+            review.record(self.run_dir, reply, head, 'bad-review', 1)
+            self.assertNotEqual(gate().returncode, 0)
+        valid = {**answer(verdict='accept', status='met'), 'criteria': rows}
+        self.assertEqual(review.validate(valid, required=ids), '')
+        review.record(self.run_dir, valid, head, 'good-review', 2)
+        self.assertEqual(gate().returncode, 0)
+        w = json.loads((self.run_dir / 'order.json').read_text()); w.pop('review_criteria')
+        (self.run_dir / 'order.json').write_text(json.dumps(w))
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            review.expected(self.run_dir)
+
+    def test_telemetry_cases_share_an_explicit_approved_invariant(self):
+        ids = self.versioned_telemetry_scope()
+        head = self.git(self.project, 'rev-parse', 'HEAD')
+        for i, case in enumerate(('missing', 'partial', 'invalid')):
+            f = finding('F-' + str(i), 'critical', criterion=ids[i])
+            f.update(root='Different wording ' + case, reproduction=dict(steps='Input ' + case, expected='Fallback', actual='Crash'),
+                     identity=dict(invariant_id=ids[0], component='telemetry.reader', cause_id='optional-reader-invariant',
+                                   case_id=case, evidence='The reader uses an unavailable field before checking it.'))
+            reply = answer(f, verdict='reject', status='failed')
+            reply['criteria'] = [dict(id=c, status='failed' if c == ids[i] else 'met', evidence='Observed ' + case) for c in ids]
+            self.assertEqual(review.validate(reply, (review.history(self.run_dir), [], ''), required=ids, identities=True), '')
+            review.record(self.run_dir, reply, head, 'review', i + 1)
+        self.assertEqual(review.outcome(self.run_dir), 'REDESIGN')
+
+    def test_exact_approved_command_receipt_preserves_light_route(self):
+        ids = self.versioned_telemetry_scope(exact_command=True)
+        self.assertTrue(review.task_receipt_covers(self.run_dir, ids))
+        head = self.git(self.project, 'rev-parse', 'HEAD')
+        self.verdict(head, 'accept'); (self.run_dir / 'reviewed').write_text('no')
+        def gate(): return subprocess.run([sys.executable, FACTORY / 'merge.py', self.run_dir.name, 'gate'], env=self.env, capture_output=True, text=True)
+        self.journal(dict(role='check-alone', event='end', outcome='done', version=head, checked_version=head, check_command='true'))
+        self.assertNotEqual(gate().returncode, 0)
+        self.journal(dict(role='check-alone', event='end', outcome='done', version=head, checked_version='stale', check_command='python3 test_project.py'))
+        self.assertNotEqual(gate().returncode, 0)
+        self.journal(dict(role='check-alone', event='end', outcome='done', version=head, checked_version=head, check_command='python3 test_project.py'))
+        result = gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_story_gate_rechecks_exact_scope_and_rejects_an_old_bad_approval(self):
         required = self.approved_scope(task=False)
         self.assertEqual(review.expected(self.run_dir), required)
@@ -719,7 +793,7 @@ runpy.run_path('order.py', run_name='__main__')
     def test_schema_asks_for_what_the_check_demands(self):
         schema = json.loads((FACTORY / 'guest/review.schema.json').read_text())['properties']['findings']['items']
         self.assertEqual(set(schema['required']), set(schema['properties']))
-        self.assertEqual(set(schema['required']), set(finding('F', 'critical')) - {'severity'} | {'root', 'harm', 'reopens'})  # the program counts severity, older reviews lack the last three
+        self.assertEqual(set(schema['required']), set(finding('F', 'critical')) - {'severity'} | {'root', 'harm', 'reopens', 'identity'})  # the program counts severity, older reviews lack the last three
         self.assertEqual(set(schema['properties']['origin']['enum']), review.ORIGINS | {None})
 
     def test_old_records_without_origin_still_block(self):

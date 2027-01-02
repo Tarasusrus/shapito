@@ -84,6 +84,8 @@ if code_review or role == 'coder':
         task += '\n\nReviews of single tasks left these defects scored below 5 open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
 try: debt, agreed_on = (registry.closed(registry.load(proj), run), registry.agreed(proj, run)) if code_review else ([], '')
 except registry.Broken as e: end(2, 'refused', why=str(e))
+if code_review:
+    task += '\n\nFor a confirmed cause use identity: invariant_id naming the shared approved invariant/check (including TC IDs), criterion_id for this specific finding, stable component, cause_id and case_id, and evidence explaining why the same causal invariant failed. Reuse known cause IDs only with concrete matching evidence; distinguish a new reproduction from the same case reworded. If ambiguous return identity null, never merge by title or root alone. Known causes and cases from this run:\n' + (review.identities_told(previous) or 'None.')
 if required is not None: task += '\n\nFactory-approved criterion IDs: ' + (', '.join(required) or '(none)') + '. Return exactly one criterion record for each of these IDs and no others. Advances and not-yet-due keeps are not judged. Accept only if every listed criterion is met; if a required check is blocked, mark unchecked and return undecided unless a blocking defect already requires reject.'
 if debt: task += '\n\nAlready in the debt registry. Do not report these again. Only with new evidence, a changed contract or a higher severity: then set reopens to the number and say what is new.\n' + registry.told(debt)
 other_design = review.redesign(R) if role == 'coder' else ''
@@ -248,7 +250,7 @@ if r['program'] == 'command':
     if r.get('first'): end(0, 'done', version=head[:7], sec=sec)
     if E_['rc']: judge('reject', f"`{check}` exit {E_['rc']}\n{tail}"); end(5, 'check-failed', version=head[:7], why=tail[-300:], sec=sec)
     if r.get('passes_alone'): judge('accept', 'the check passed')  # paths without an acceptor: the owner decides
-    end(0, 'done', version=head[:7], sec=sec)
+    end(0, 'done', version=head[:7], sec=sec, **({'checked_version': head, 'check_command': check} if role == 'check-alone' else {}))
 if E_['rc']: end(3, 'broke', why=f"agent exit {E_['rc']}", **info)
 if (keep / 'question.md').exists() and not r.get('judges') and r.get('asks', True):  # it does not guess: the owner answers, the work of this step is dropped
     q = (keep / 'question.md').read_text().strip(); question(q); end(6, 'asks', why=q, **info)
@@ -267,7 +269,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     if role == 'acceptor-stories':
         from plan import story_review_error
         if error := story_review_error(J): end(3, 'broke', why=error, **info)
-    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)), required=required)):
+    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)), required=required, identities=required is not None and json.loads((R / 'order.json').read_text()).get('review_scope_version') == 1)):
         end(3, 'broke', why=error, **info)
     report = J.get('report', '')
     if code_review:

@@ -5,7 +5,7 @@ plan.py RUN cut       exit 0 if the first part still needs a fresh decomposition
 plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
 plan.py RUN planned   is there a plan to show
 plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
-import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue, effort, contract
+import hashlib, json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue, effort, contract
 TASKS, READING, DESIGN_WORDS = 8, 30000, 1500
 SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left to the coder']
 def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
@@ -22,6 +22,9 @@ def needs_review(d, x, criteria_of):
     agreed = {row['criterion'] for row in d.get('contract', [])}
     # With one new check nobody but the coder would write its test: then somebody else looks.
     return x['risky'] or sum(c['new'] for c in x['check']) == 1 or bool(agreed & set(mine)) or bool(SENSITIVE.search(' '.join(said)))
+def check_covers_task(d, x):
+    """A suite exit receipt proves exactly its own exit, not free-form checks or output claims."""
+    return bool(x['check']) and all(c['do'] == d['check'] and c['see'] == 'exit 0' for c in x['check'])
 def switches(x, looked):
     return [f"TESTER={'yes' if x['risky'] or sum(c['new'] for c in x['check']) > 1 else 'no'}", f"REVIEW={'yes' if looked else 'no'}"]
 def dos(tasks): return [c['do'] for x in tasks for c in x['check']]
@@ -169,19 +172,26 @@ class Plan(papers.Papers):
         if any(c not in criteria(s.text('spec')) for c in required):
             raise ValueError('the plan names a criterion absent from the requirements')
         return list(dict.fromkeys(required)), later
+    def task_checks(s, k):
+        """Stable IDs cover the approved task checks without turning them into story ACs."""
+        x = s.data('tasks')['tasks'][k - 1]
+        return {f"TC-{k}-{i}-{hashlib.sha256(json.dumps([x['id'], c], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]}": c
+                for i, c in enumerate(x['check'], 1)}
     def task_order(s, k):
         d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
         rel = lambda n: str(s.file(n).relative_to(s.P)); part = lambda head, body: f'\n\n{head}\n{body}' if body else ''
         required, later = Plan.review_scope(s, k)
+        checks = Plan.task_checks(s, k)
         t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later and c not in x['closes']])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
         t += part('Acceptance contract, agreed before the code. For the criteria below it is the whole bar: a failure inside it is a defect, an input outside it is a change of the requirements and no defect of this task, unless it loses data or gives away a secret.', contract.text(d.get('contract', []), [*x['closes'], *(c for c in x['keeps'] if c not in later)], dos(L[:k]), dos(L[k:])))
         t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('The owner agreed that this is not there yet, do not build it and do not reject the work for it:', '\n'.join('- ' + y for y in d.get('later', []))) + part('The design was objected to. What the owner was told and agreed to:', d.get('settled', '')) + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
-        return {'spec': w['spec'], 'review_criteria': required, 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
+        t += part('Mandatory task checks (report evidence under the TC IDs, not invented story criteria):', '\n'.join(f"- {i}: {c['do']} -> {c['see']}" for i, c in checks.items()))
+        return {'spec': w['spec'], 'review_scope_version': 1, 'review_criteria': [*required, *checks], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
     def build(s):
         import order as door, review; fake = os.environ.get('FAKE') == '1'
         if not (s.R / 'begun').exists():
-            w = s.order(); w['review_criteria'] = s.review_scope()[0]
+            w = s.order(); w['review_scope_version'] = 1; w['review_criteria'] = s.review_scope()[0]
             (s.R / 'order.json').write_text(json.dumps(w, ensure_ascii=False))
             for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
             (s.R / 'begun').touch(); s.log(role='owner', event='begun')
@@ -196,7 +206,7 @@ class Plan(papers.Papers):
                 sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True, exist_ok=True); (S / 'project-path').write_text(str(s.P))
                 if (s.R / 'owner-said.md').exists(): shutil.copy(s.R / 'owner-said.md', S)
                 for f in s.R.glob('plans-task-*'): shutil.copy(f, S / f.name.replace('-task', '', 1))
-                effort.inherit(s.R, S); looked = needs_review(s.data('tasks'), x, criteria(s.text('spec'))); (S / 'reviewed').write_text('yes' if looked else 'no'); w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub, review=looked)
+                effort.inherit(s.R, S); looked = needs_review(s.data('tasks'), x, criteria(s.text('spec'))) or not check_covers_task(s.data('tasks'), x); (S / 'reviewed').write_text('yes' if looked else 'no'); w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub, review=looked)
                 run = start(w)
             else:
                 while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
