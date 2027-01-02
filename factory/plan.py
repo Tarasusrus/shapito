@@ -115,7 +115,8 @@ class Plan(papers.Papers):
             else:
                 while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
                 if answered:
-                    shutil.copy(s.R / 'owner-said.md', S)
+                    mine = (S / 'owner-said.md').read_text() if (S / 'owner-said.md').exists() else ''  # what they said about this task stays
+                    (S / 'owner-said.md').write_text(mine + ''.join(l for l in (s.R / 'owner-said.md').read_text().splitlines(True) if l not in mine))
                     (S / 'question.md').unlink()
                 stuck = S / 'nothing-to-show'
                 step = 'gate' if review.exhausted(S) else 'rounds' if answered or stuck.exists() else None
@@ -126,7 +127,8 @@ class Plan(papers.Papers):
             if (S / 'question.md').exists(): shutil.copy(S / 'question.md', s.R / 'question.md'); s.log(role='shapito', event='end', outcome='asks', task=x['id'], why=(S / 'question.md').read_text()[:600]); sys.exit(6)
             if not (S / 'delivered').exists():
                 e = [json.loads(l) for l in open(S / 'journal.jsonl')] if (S / 'journal.jsonl').exists() else []; e = [y for y in e if y['event'] == 'end' and (y['outcome'] != 'done' or y['role'].startswith('acceptor'))]
-                s.log(role='shapito', event='end', outcome='stopped', task=x['id'], why=f"{x['result']}\n{(e[-1].get('why') or e[-1].get('text', '')) if e else ''}"[:1500]); sys.exit(1)
+                open_ = (S / 'escalated').read_text() + ': открыты серьёзные дефекты, решать тебе.\n' if (S / 'escalated').exists() else ''
+                s.log(role='shapito', event='end', outcome='stopped', task=x['id'], why=f"{open_}{x['result']}\n{(e[-1].get('why') or e[-1].get('text', '')) if e else ''}"[:1500]); sys.exit(1)
             b = (S / 'delivered').read_text(); s.git('merge', '-q', '--ff-only', b); done.write_text(s.git('rev-parse', 'HEAD')); s.git('branch', '-q', '-D', b); s.log(role='shapito', event='built', task=x['id'], version=done.read_text()[:7])
 def following(run):
     """The next part of these requirements, or None if all are done."""

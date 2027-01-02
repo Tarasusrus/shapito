@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import tempfile
+import time
 
 import effort
 import registry
@@ -16,6 +17,9 @@ ORIGINS = {'introduced', 'exposed', 'existing', 'unknown'}
 AREAS = {'spec': 'ТЗ', 'quality': 'качество кода', 'edges': 'краевые случаи'}
 CASES = {'required', 'recorded', 'constructed', 'unknown'}
 PASS = 5  # a defect scored lower returns the work
+MAX_MINUTES = 180  # of agents' time on one work, and MAX_MTOKENS of tokens, looked at between steps; the level may say otherwise
+MAX_MTOKENS = 30
+ONE_CAUSE = 3  # so many different serious defects of one cause ask for another design, not another repair
 
 
 def rows(path):
@@ -109,11 +113,73 @@ def stuck(run):
     return broken >= MAX_BROKEN
 
 
+def since_return(run):
+    """What happened after the owner's last words: their words open the budget and the count of causes anew."""
+    events = journal_of(run)
+    last = max((i for i, e in enumerate(events) if e.get('event') == 'returned'), default=-1)
+    return events[last + 1:], events[last].get('after', 0) if last >= 0 else 0
+
+
+def over_budget(run):
+    events, _ = since_return(run)
+    ended = [e for e in events if e.get('event') == 'end']
+    minutes = sum(e.get('sec') or 0 for e in ended) / 60
+    tokens = sum((e.get('usage') or {}).get(k) or 0 for e in ended for k in ('in', 'out'))
+    row = effort.of(run) or {}
+    return minutes >= row.get('minutes', MAX_MINUTES) or tokens >= row.get('mtokens', MAX_MTOKENS) * 10**6
+
+
+def one_cause(run):
+    """The cause that showed itself in too many different defects, or None."""
+    seen = {}
+    for entry in history(run)[since_return(run)[1]:]:
+        for finding in blockers(entry):
+            if finding.get('root'):
+                seen.setdefault(finding['root'], set()).add(finding['id'])
+    return next((root for root, ids in seen.items() if len(ids) >= ONE_CAUSE), None)
+
+
 def exhausted(run):
     reviews, repairs = counts(run)
     most, most_repairs = caps(run)
     # A repair still gets the check and the review it was made for.
-    return reviews >= most or repairs >= most_repairs and not pending(run)
+    if reviews >= most:
+        return True
+    return not pending(run) and (repairs >= most_repairs or bool(reviews) and (over_budget(run) or one_cause(run) is not None))
+
+
+def outcome(run):
+    """How the work stands, said by the program. Spent budget never turns a blocking defect into acceptance."""
+    reviews = history(run)
+    if not reviews:
+        return None
+    last = reviews[-1]
+    if last['verdict'] == 'accept':
+        return 'ACCEPTED_WITH_FINDINGS' if last['findings'] else 'ACCEPTED'
+    if blockers(last):
+        return 'REDESIGN' if one_cause(run) else 'ESCALATED' if exhausted(run) else 'REWORK'
+    return 'ACCEPTED_WITH_FINDINGS' if exhausted(run) else 'REWORK'  # nothing proven returns it
+
+
+def returned(run, why, head, **mark):
+    """The owner sent the work back: their words become the verdict and the notes, and buy a repair and a review."""
+    (run / 'verdict').write_text(json.dumps({'verdict': 'reject', 'version': head}))
+    last = history(run)[-1:]
+    still = describe(blockers(last[0])) if last else ''  # the owner may only say "repair what was found"
+    (run / 'notes').write_text('The owner sent the work back, their words are above.' + (f'\n\nWhat the last review found, still open unless the owner says otherwise:\n\n{still}' if still else ''))
+    with open(run / 'owner-said.md', 'a') as f:
+        f.write('- ' + why + '\n')
+    for name in ('owner-decides', 'set-aside', 'escalated'):
+        (run / name).unlink(missing_ok=True)
+    for path in run.glob('made-*'):
+        path.unlink()
+    reviews, repairs = counts(run)
+    most, most_repairs = caps(run)
+    spent = reviews >= most or repairs >= most_repairs  # time, tokens and causes open anew with the event itself
+    more = {'review_caps': {'reviews': reviews + 1 if reviews >= most else most,  # what is not used up stays
+                            'repairs': repairs + 1 if repairs >= most_repairs or reviews >= most else most_repairs}} if spent else {}  # at the limit their words buy one repair and one review
+    with open(run / 'journal.jsonl', 'a') as f:  # last: whoever finds this line finds everything above done
+        f.write(json.dumps({'at': round(time.time(), 2), 'role': 'owner', 'event': 'returned', **mark, 'version': head[:7], 'why': why, 'after': len(history(run)), **more}, ensure_ascii=False) + '\n')
 
 
 def lock(run):

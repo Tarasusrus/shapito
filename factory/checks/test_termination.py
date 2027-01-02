@@ -1,0 +1,124 @@
+"""Where a work ends: one case for each line of the policy the owner agreed to."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import review
+
+
+def finding(identifier='F', case='required', root=None, score=3, origin='introduced', harm=None):
+    return dict(id=identifier, criterion_id='AC-1', kind='defect', severity='critical' if score < 5 else 'minor', score=score,
+                area='spec', case=case, origin=origin, base_result='b', title='Finding ' + identifier, impact='i', root=root,
+                harm=harm, reproduction=dict(steps='s', expected='e', actual='a'), owner_note=None)
+
+
+def answer(*findings, verdict='reject'):
+    return dict(verdict=verdict, receipt='r', criteria=[dict(id='AC-1', status='met', evidence='e')],
+                findings=list(findings), owner='o')
+
+
+class Work(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name).resolve()
+        self.R = self.home / 'runs' / 'w'
+        self.R.mkdir(parents=True)
+
+    def reviewed(self, *answers):
+        (self.R / 'reviews.jsonl').write_text(''.join(json.dumps(a) + '\n' for a in answers))
+
+    def log(self, *events):
+        with open(self.R / 'journal.jsonl', 'a') as f:
+            f.write(''.join(json.dumps(e) + '\n' for e in events))
+
+
+class Outcomes(Work):
+    def test_the_table(self):
+        spare = finding('N', score=7)
+        for reviews, end in (([answer(verdict='accept')], 'ACCEPTED'),
+                             ([answer(spare, verdict='accept')], 'ACCEPTED_WITH_FINDINGS'),
+                             ([answer(finding())], 'REWORK'),
+                             ([answer(finding())] * 3, 'ESCALATED'),
+                             ([answer(verdict='undecided')] * 3, 'ACCEPTED_WITH_FINDINGS'),
+                             ([answer(finding('A', root='c')), answer(finding('B', root='c')), answer(finding('C', root='c'))], 'REDESIGN')):
+            self.reviewed(*reviews)
+            self.assertEqual(review.outcome(self.R), end)
+
+    def test_outside_the_contract_and_unproven_do_not_return_the_work(self):
+        for case, origin, harm, verdict in (('constructed', 'introduced', None, 'accept'), ('unknown', 'introduced', None, 'accept'),
+                                            ('required', 'introduced', None, 'reject'), ('recorded', 'introduced', None, 'reject'),
+                                            ('constructed', 'introduced', 'leak', 'reject'), ('unknown', 'introduced', 'loss', 'reject')):
+            f = finding(case=case, origin=origin, harm=harm, score=2)
+            del f['severity']
+            got = answer(f)
+            self.assertEqual(review.validate(got, ([], [], '', {'AC-1'})), '', (case, harm))
+            self.assertEqual(got['verdict'], verdict, (case, harm))
+
+    def test_one_cause_stops_repairs_before_the_budget_is_out(self):
+        self.reviewed(answer(finding('A', root='c'), finding('B', root='c'), finding('C', root='c')))
+        self.assertTrue(review.exhausted(self.R))
+        self.assertEqual(review.outcome(self.R), 'REDESIGN')
+        self.reviewed(answer(finding('A', root='c'), finding('A', root='c'), finding('B', root='c')))
+        self.assertFalse(review.exhausted(self.R))
+
+    def test_time_and_tokens_stop_repairs(self):
+        self.reviewed(answer(finding()))
+        for spent in (dict(sec=review.MAX_MINUTES * 60), dict(usage={'in': review.MAX_MTOKENS * 10**6, 'out': 0})):
+            (self.R / 'journal.jsonl').write_text('')
+            self.log(dict(role='coder', event='end', outcome='done', **spent))
+            self.log(dict(role='check', event='end', outcome='broke'), dict(role='check', event='end', outcome='broke'), dict(role='check', event='end', outcome='broke'))
+            self.assertTrue(review.exhausted(self.R), spent)
+            review.returned(self.R, 'go on', 'abc')
+            self.assertFalse(review.over_budget(self.R))
+
+    def test_words_of_the_owner_never_shrink_what_is_left(self):
+        self.reviewed(answer(finding('A', root='c'), finding('B', root='c'), finding('C', root='c')))
+        review.returned(self.R, 'another way', 'abc')
+        self.assertEqual(review.caps(self.R), (review.MAX_REVIEWS, review.MAX_REPAIRS))
+        self.assertFalse(review.exhausted(self.R))
+
+    def test_nothing_spent_stops_no_first_work(self):
+        self.log(dict(role='tester', event='end', outcome='done', sec=10**6))
+        self.assertFalse(review.exhausted(self.R))
+
+
+class Gate(Work):
+    def setUp(self):
+        super().setUp()
+        self.P = self.R / 'project'
+        self.git = lambda *a: subprocess.check_output(['git', '-C', self.P, '-c', 'user.name=o', '-c', 'user.email=o@o', *a], text=True).strip()
+        self.P.mkdir()
+        self.git('init', '-q')
+        self.git('commit', '--allow-empty', '-qm', 'base')
+        (self.R / 'base').write_text(self.git('rev-parse', 'HEAD'))
+        self.git('commit', '--allow-empty', '-qm', 'work')
+        head = self.git('rev-parse', 'HEAD')
+        (self.R / 'order.json').write_text(json.dumps({'order': {'path': 'task', 'task': 'x'}}))
+        (self.R / 'verdict').write_text(json.dumps({'verdict': 'reject', 'version': head}))
+        self.reviewed(*[{**answer(finding()), 'version': head, 'round': n} for n in (1, 2, 3)])
+
+    def gate(self):
+        return subprocess.run([sys.executable, Path(__file__).resolve().parents[1] / 'merge.py', 'w', 'gate'],
+                              env={'PATH': '/usr/bin:/bin:/usr/local/bin', 'SHAPITO_HOME': str(self.home)}, capture_output=True, text=True)
+
+    def test_a_spent_budget_accepts_nothing_with_a_blocking_defect(self):
+        done = self.gate()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn('ESCALATED', done.stderr)
+        self.assertEqual((self.R / 'escalated').read_text(), 'ESCALATED')
+        self.assertFalse((self.R / 'approved-version').exists())
+        self.assertEqual(review.journal_of(self.R)[-1]['outcome'], 'ESCALATED')
+        (self.R / 'take-as-debt').touch()
+        done = self.gate()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse((self.R / 'escalated').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

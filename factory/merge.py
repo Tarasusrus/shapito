@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate and deliver the checked version to a local branch.
-At the review limit the version is the last one the reviewer saw. A task saves it by itself,
-with its open findings: the review of the whole part looks at it again. Elsewhere the owner decides."""
+At the review limit the version is the last one the reviewer saw. A task saves it by itself only if
+nothing returns the work; with a blocking defect the owner says whether it is debt. Elsewhere the owner decides."""
 import json, os, pathlib, subprocess, sys, tempfile, time, place, registry, review
 R = place.RUNS / sys.argv[1]; mode = sys.argv[2]
 v = json.loads((R / 'verdict').read_text()) if (R / 'verdict').exists() else None
@@ -32,6 +32,13 @@ elif at_limit and not ledger and v == {'verdict': 'reject', 'version': h}:
     limited = judged()
 if v is None:
     (R / 'nothing-to-show').write_text(''); sys.exit('nobody has judged this version')
+end = review.outcome(R)
+if mode == 'gate' and end:
+    with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'outcome', 'outcome': end}) + '\n')
+# A task does not save itself with a defect that returns the work: only the owner may take it as debt.
+if by_itself and at_limit and ledger and review.blockers(ledger[-1]) and not (R / 'take-as-debt').exists():
+    (R / 'escalated').write_text(end); (R / 'nothing-to-show').write_text('')
+    sys.exit(f'{end}: serious defects are open, the owner decides:\n' + review.describe(review.blockers(ledger[-1])))
 if not limited and (v['version'] != h or v['verdict'] != 'accept' and (path == 'task' or not judged())):
     (R / 'nothing-to-show').write_text(''); sys.exit(f'not accepted: {v}, now {h[:7]}')
 def changed(h):
@@ -76,6 +83,7 @@ if mode == 'gate':
             (R / 'set-aside').write_text(head)  # the owner is told that the last repair did not work
     (R / 'approved-version').write_text(h)
     (R / 'approved-head').write_text(head)
+    (R / 'escalated').unlink(missing_ok=True)
     if limited:
         review.journal(R, include_blockers=True)
         if not ledger:
@@ -89,8 +97,9 @@ if (R / 'approved-version').read_text() != h or (R / 'approved-head').exists() a
     sys.exit('changed after the gate')
 E = review.journal_of(R); back = max([i for i, e in enumerate(E) if e.get('event') == 'returned'], default=-1)
 if not any(e.get('event') == 'accepted' and e.get('version') == h[:7] for e in E[back + 1:]):  # once, however often this step is repeated
-    who = {'at': round(time.time(), 2), 'role': 'shapito' if by_itself else 'owner'}; which = {'verdict': v['verdict'], 'version': h[:7]}
-    against = [{**who, 'event': 'review-limit' if by_itself else 'took-against', **which}] if v['verdict'] != 'accept' else []
+    debt = by_itself and (R / 'take-as-debt').exists()  # then it was the owner's word
+    who = {'at': round(time.time(), 2), 'role': 'shapito' if by_itself and not debt else 'owner'}; which = {'verdict': v['verdict'], 'version': h[:7]}
+    against = [{**who, 'event': 'review-limit' if by_itself and not debt else 'took-against', **which}] if v['verdict'] != 'accept' else []
     with open(R / 'journal.jsonl', 'a') as f:
         f.write(''.join(json.dumps(e) + '\n' for e in (*against, {**who, 'event': 'accepted', **which, **changed(h)})))
 def with_debt(h):

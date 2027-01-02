@@ -11,6 +11,7 @@ DEPTHS = ('low', 'medium', 'high', 'xhigh', 'max')  # what both programs know
 DEEP = DEPTHS[2:]
 CLAUDE = ('claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5')
 KEYS = {'reviews', 'claude', 'codex', 'models'}
+BUDGETS = {'minutes', 'mtokens'}  # may be left out: review.py has the usual ones
 
 
 def known(program):
@@ -27,7 +28,7 @@ def table():
     if set(rows) != {'light', 'normal', 'strict'}:
         raise ValueError(f'effort.json: unknown or missing levels: {sorted(rows)}')
     for level, row in rows.items():
-        if set(row) != KEYS or type(row['reviews']) is not int or row['reviews'] < 1 or type(row['models']) is not dict:
+        if not KEYS <= set(row) <= KEYS | BUDGETS or any(type(row[k]) is not int or row[k] < 1 for k in BUDGETS & set(row)) or type(row['reviews']) is not int or row['reviews'] < 1 or type(row['models']) is not dict:
             raise ValueError(f'effort.json: {level} needs {sorted(KEYS)}, reviews from 1, models by role')
         if not {row['claude'], row['codex']} <= set(DEPTHS):
             raise ValueError(f'effort.json: {level} needs a depth for each program, one of {DEPTHS}')

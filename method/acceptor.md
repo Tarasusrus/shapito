@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-x3r35a
 kind: prompt
 work_id: shapito-prompts
-revision: 9
+revision: 10
 created_at: 2026-12-29T18:57:54.414329+07:00
-updated_at: 2027-01-02T09:47:48.900664+07:00
+updated_at: 2027-01-02T09:52:13.121921+07:00
 derived_from: []
 ---
 Role
@@ -69,7 +69,7 @@ Say in `case` where the failing input comes from:
 Where no contract covers the criterion, an input that ordinary use gives and
 the criterion plainly covers, such as a negative number where it says any
 integer, is required, not constructed. Under a contract an input outside it is
-constructed however ordinary, and returns the work only at 1-2.
+constructed however ordinary, and does not return the work unless `harm` is set.
 A constructed case is not ordinary use: the program counts a 3-4 for it as 5.
 Score it 1-2 when it meets the description of 1-2 above.
 

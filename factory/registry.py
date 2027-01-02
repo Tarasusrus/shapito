@@ -46,6 +46,17 @@ def agreed(project, run):
     return hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()[:12] if contract else ''
 
 
+def covered(project, run):
+    """The criteria the contract of this work speaks of: outside it nothing of the reviewer's own returns the work."""
+    part = re.sub(r'-t\d+-\d+$', '', run)
+    path = project / papers.folder(project, part) / 'tasks.md'
+    try:
+        contract = json.loads(path.read_text().split('```json\n', 1)[1].rsplit('\n```', 1)[0]).get('contract') or []
+        return {row['criterion'] for row in contract}
+    except (OSError, IndexError, ValueError, KeyError, TypeError):
+        return set()
+
+
 def same(entry, finding):
     if finding.get('root') and entry['root']:
         return finding['root'] == entry['root']
@@ -57,7 +68,7 @@ def entry_of(entries, finding):
     return next((e for e in entries if e['n'] == finding.get('reopens')), None) or next((e for e in entries if same(e, finding)), None)
 
 
-def settle(answer, previous, debt, contract):
+def settle(answer, previous, debt, contract, agreed_for=()):
     """Marks the serious findings that may not return the work: already in the registry with nothing new, or a scenario
     of the reviewer's own that shows up only after the first round. Confirmed harm is never marked."""
     returned = [f for entry in previous for f in entry['findings'] if f['severity'] == 'critical' and not f.get('late')]
@@ -67,8 +78,10 @@ def settle(answer, previous, debt, contract):
         if f['severity'] != 'critical' or f.get('harm'):
             continue
         known = entry_of(debt, f)
+        if f['criterion_id'] in agreed_for and PROVEN[f['case']] == 'hypothetical':
+            f['late'] = 'outside the agreed contract'
         # A case the task names is what this work had to do, whatever was left before.
-        if known and f['case'] != 'required' and f.get('reopens') != known['n'] and known['contract'] == contract and f['score'] >= known['score']:
+        elif known and f['case'] != 'required' and f.get('reopens') != known['n'] and known['contract'] == contract and f['score'] >= known['score']:
             f['late'] = f"already in the registry as {known['n']}"
         elif previous and f['id'] not in ids and f.get('root') not in roots and PROVEN[f['case']] == 'hypothetical':
             f['late'] = 'a new scenario after the first round that the task does not name'

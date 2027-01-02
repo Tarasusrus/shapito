@@ -91,6 +91,19 @@ def told(run):
     else: print('\nПроверил другой агент:\n' + (a.get('owner') or a['text'])[:900] if a.get('text') else '\nПроверка проекта прошла. Второй агент работу не смотрел, как договорились.')
     older(run)
     u = [x.get('usage') or {} for x in e if x['event'] == 'end']; print(f"\nЗаняло {round((max(x['at'] for x in e if x['role'] != 'owner') - e[0]['at']) / 60)} мин, токенов: {sum(x.get('in', 0) + x.get('out', 0) for x in u) // 1000} тыс.")
+def escalated(run):
+    """Tasks that stand at the limit with serious defects open: debt or another repair is the owner's word."""
+    for S in sorted(p.parent for p in place.RUNS.glob(run + '-t*/escalated')):
+        if (S / 'delivered').exists(): continue
+        last = review.history(S)[-1]; end = (S / 'escalated').read_text()
+        print(f"\n{'Одна причина дала несколько разных дефектов, нужен другой подход.' if end == 'REDESIGN' else 'Приёмки кончились, а серьёзные дефекты открыты.'} Сама задача не принимается:\n" + '\n'.join('- ' + (f['owner_note'] or f['title']) for f in review.blockers(last)))
+        while True:
+            a = ask('Ответь «долг», чтобы принять задачу и записать это в долг, или напиши, что исправить.', f'Вернуться: shapito do {run}')
+            if not a: return False
+            if a.lower().rstrip('.!').strip() not in ('да', 'нет', 'ок'): break  # the usual answers of other questions order no repair
+        if a.lower().rstrip('.!').strip() == 'долг': (S / 'take-as-debt').touch()
+        else: review.returned(S, a, git('-C', S / 'project', 'rev-parse', 'HEAD').stdout.strip())
+    return True
 def aside(run):
     if (place.RUNS / run / 'set-aside').exists(): print('\nПоследняя правка не удалась. Показываю версию до неё, её видел второй агент.')
 def paper(run):
@@ -198,6 +211,9 @@ while True:
         remarks(run)
         if (R / 'owner-review-hold').exists():
             sys.exit('Твой отказ сохранён. Дальнейшие правки можно начать отдельной задачей.')
+        if story and list(place.RUNS.glob(run + '-t*/escalated')):
+            if not escalated(run): sys.exit(1)
+            print('Продолжаю.', flush=True); subprocess.run(['dagu', 'retry', f'--run-id={run}', dag], capture_output=True, start_new_session=True); continue
         capped = not spec and review.exhausted(R)
         ledger = review.history(R) if capped else []
         if capped and not ledger and not (R / 'verdict').exists():

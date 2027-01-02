@@ -171,6 +171,10 @@ class ReviewTests(unittest.TestCase):
         events = list(review.rows(self.run_dir / 'journal.jsonl'))
         self.assertFalse(any(e['event'] == 'start' for e in events))
         gate = self.script('merge.py', 'gate')
+        self.assertIn('ESCALATED', gate.stderr)  # the spent budget accepts nothing by itself
+        self.assertNotEqual(gate.returncode, 0)
+        (self.run_dir / 'take-as-debt').touch()
+        gate = self.script('merge.py', 'gate')
         self.assertEqual(gate.returncode, 0, gate.stderr)
         self.assertEqual((self.run_dir / 'review-limit').read_text(), versions[-1])
         result = self.script('merge.py', 'deliver')
@@ -244,6 +248,7 @@ class ReviewTests(unittest.TestCase):
         review.write_rows(self.run_dir / 'journal.jsonl', [
             *self.repair(1), *self.repair(2), dict(role='check', event='end', outcome='check-failed'),
         ])
+        (self.run_dir / 'take-as-debt').touch()  # a task is saved with a blocking defect only on the owner's word
         gate = self.script('merge.py', 'gate')
         self.assertEqual(gate.returncode, 0, gate.stderr)
         self.assertEqual((self.run_dir / 'approved-version').read_text(), green)

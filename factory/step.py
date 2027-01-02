@@ -229,7 +229,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     try: J = t['form'] or json.loads(text)
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
-    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on))):
+    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)))):
         end(3, 'broke', why=error, **info)
     report = J.get('report', '')
     if code_review:
