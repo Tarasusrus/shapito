@@ -6,6 +6,6 @@
   }
  },
  {
-  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"owner\": \"VERDICT: accept\", \"criteria\": [], \"findings\": [{\"id\": \"F-OLD\", \"criterion_id\": null, \"kind\": \"defect\", \"score\": 2, \"area\": \"spec\", \"case\": \"required\", \"origin\": \"existing\", \"base_result\": \"The same loss on the base.\", \"title\": \"OLD-DEFECT-42\", \"impact\": \"Data is lost.\", \"reproduction\": {\"steps\": \"Run it twice.\", \"expected\": \"Both lines.\", \"actual\": \"One line.\"}, \"owner_note\": \"СТАРАЯ-ОШИБКА-42\"}]}"
+  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"owner\": \"VERDICT: accept\", \"criteria\": \"@CRITERIA@\", \"findings\": [{\"id\": \"F-OLD\", \"criterion_id\": null, \"kind\": \"defect\", \"score\": 2, \"area\": \"spec\", \"case\": \"required\", \"origin\": \"existing\", \"base_result\": \"The same loss on the base.\", \"title\": \"OLD-DEFECT-42\", \"impact\": \"Data is lost.\", \"reproduction\": {\"steps\": \"Run it twice.\", \"expected\": \"Both lines.\", \"actual\": \"One line.\"}, \"owner_note\": \"СТАРАЯ-ОШИБКА-42\"}]}"
  }
 ]

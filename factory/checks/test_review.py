@@ -106,6 +106,101 @@ class ReviewTests(unittest.TestCase):
         return subprocess.run(['bash', FACTORY / 'verdict.sh', 'sample', 'code'],
                               env=self.env, capture_output=True, text=True).stdout.strip()
 
+    def approved_scope(self, task=True):
+        """Build a real committed plan in a disposable checkout; no agent or VM."""
+        self.checkout()
+        name = 'work-s1-t2-1' if task else 'work-s1'
+        self.run_dir.rename(self.run_dir.parent / name)
+        self.run_dir = self.run_dir.parent / name
+        self.project = self.run_dir / 'project'
+        docs = self.project / 'docs/shapito'
+        spec, part = docs / 'work', docs / 'work-s1'
+        spec.mkdir(parents=True); part.mkdir(parents=True)
+        ids = ['AC-1.1', 'AC-1.2', 'AC-1.3', 'AC-1.4']
+        (spec / 'spec.md').write_text('\n'.join('- ' + c + ' WHEN a THEN b' for c in ids))
+        def fenced(d): return '```json\n' + json.dumps(d) + '\n```\n'
+        (spec / 'stories.md').write_text(fenced({'stories': [
+            {'criteria': ids[:2], 'keeps': [ids[2]]},
+            {'criteria': ids[2:], 'keeps': []},
+        ]}))
+        (part / 'tasks.md').write_text(fenced({'tasks': [
+            {'closes': [ids[0]], 'advances': [], 'keeps': [ids[2]]},
+            {'closes': [ids[1]], 'advances': [ids[3]], 'keeps': [ids[0], ids[2]]},
+        ]}))
+        required = [ids[1], ids[0]] if task else ids[:2]
+        order = {'spec': 'SPEC@1', 'order': {'path': 'task' if task else 'story', 'task': 'x'}}
+        (self.run_dir / 'order.json').write_text(json.dumps(order))
+        self.git(self.project, 'add', '-A'); self.git(self.project, 'commit', '-qm', 'approved plan')
+        return required
+
+    def test_exact_approved_scope_is_derived_from_the_plan_not_reviewer(self):
+        required = self.approved_scope()
+        self.assertEqual(review.expected(self.run_dir), required)
+        reply = answer(verdict='accept', status='met')
+        reply['criteria'] = [dict(id=c, status='met', evidence='Observed.') for c in required]
+        self.assertEqual(review.validate(reply, required=required), '')
+        for rows in ([], reply['criteria'][:1], [dict(id='AC-999.1', status='met', evidence='Invented.')],
+                     [*reply['criteria'], reply['criteria'][0]],
+                     [dict(id=c, status='failed', evidence='Observed failure.') for c in required],
+                     [dict(id=c, status='unchecked', evidence='Not checked.') for c in required]):
+            self.assertTrue(review.validate({**reply, 'criteria': rows}, required=required), rows)
+        unchecked = {**reply, 'verdict': 'undecided', 'criteria': [
+            dict(id=c, status='unchecked' if i == 0 else 'met', evidence='No evidence.') for i, c in enumerate(required)]}
+        self.assertEqual(review.validate(unchecked, required=required), '')
+        blocked = {**reply, 'verdict': 'reject', 'criteria': [
+            dict(id=c, status='failed' if i == 0 else 'met', evidence='Observed.') for i, c in enumerate(required)]}
+        blocked['findings'] = [finding('F', 'critical', criterion=required[0])]
+        self.assertEqual(review.validate(blocked, required=required), '')
+        valid = {**reply, 'findings': [finding('N', 'minor', criterion=required[0])]}
+        self.assertEqual(review.validate(valid, required=required), '')
+        # An order from an older factory is derived, new orders pin the same exact scope.
+        order = json.loads((self.run_dir / 'order.json').read_text())
+        order['review_criteria'] = required
+        (self.run_dir / 'order.json').write_text(json.dumps(order))
+        self.assertEqual(review.expected(self.run_dir), required)
+        order['review_criteria'] = []
+        (self.run_dir / 'order.json').write_text(json.dumps(order))
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            review.expected(self.run_dir)
+
+    def test_story_gate_rechecks_exact_scope_and_rejects_an_old_bad_approval(self):
+        required = self.approved_scope(task=False)
+        self.assertEqual(review.expected(self.run_dir), required)
+        head = self.git(self.project, 'rev-parse', 'HEAD')
+        reply = answer(verdict='accept', status='met')
+        reply['criteria'] = []
+        review.record(self.run_dir, reply, head, 'old-review', 1)
+        self.verdict(head, 'accept')
+        for mode in ('gate', 'deliver'):
+            for f in ('approved-version', 'approved-head'):
+                (self.run_dir / f).write_text(head)
+            result = subprocess.run([sys.executable, FACTORY / 'merge.py', self.run_dir.name, mode],
+                                    env=self.env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('criterion scope differs', result.stderr)
+            self.assertFalse((self.run_dir / 'approved-version').exists())
+        reply['criteria'] = [dict(id=c, status='met', evidence='Checked.') for c in required]
+        review.record(self.run_dir, reply, head, 'new-review', 2)
+        result = subprocess.run([sys.executable, FACTORY / 'merge.py', self.run_dir.name, 'gate'],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.run_dir / 'approved-version').read_text(), head)
+
+    def test_task_gate_allows_only_a_real_approved_check_alone_when_no_review_was_required(self):
+        self.approved_scope()
+        head = self.git(self.project, 'rev-parse', 'HEAD')
+        self.verdict(head, 'accept')
+        def gate():
+            return subprocess.run([sys.executable, FACTORY / 'merge.py', self.run_dir.name, 'gate'],
+                                  env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(gate().returncode, 0)
+        (self.run_dir / 'reviewed').write_text('no')
+        self.journal(dict(role='check-alone', event='end', outcome='done', version='stale'))
+        self.assertNotEqual(gate().returncode, 0)
+        self.journal(dict(role='check-alone', event='end', outcome='done', version=head[:7]))
+        good = gate()
+        self.assertEqual(good.returncode, 0, good.stderr)
+
     def test_journal_defers_noncritical_and_keeps_stable_ids(self):
         minor = [finding(str(i), 'minor') for i in range(298)]
         a, b = finding('A', 'critical'), finding('B', 'critical')

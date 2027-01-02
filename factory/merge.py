@@ -32,6 +32,34 @@ elif at_limit and not ledger and v == {'verdict': 'reject', 'version': h}:
     limited = judged()
 if v is None:
     (R / 'nothing-to-show').write_text(''); sys.exit('nobody has judged this version')
+# Do not trust a stale or malformed accepted ledger when retrying gate or deliver,
+# including ledgers written by versions before the criterion scope was enforced.
+def criterion_refusal(why):
+    (R / 'escalated').write_text('ESCALATED'); (R / 'nothing-to-show').write_text('')
+    for approval in ('approved-version', 'approved-head'):
+        (R / approval).unlink(missing_ok=True)
+    sys.exit('ESCALATED: ' + why)
+try:
+    required = review.expected(R)
+    if required is not None:
+        if ledger:
+            last = ledger[-1]
+            if last.get('version') != v['version'] or last.get('verdict') != v['verdict']:
+                criterion_refusal('the reviewed version or verdict differs from the candidate')
+            if why := review.criteria_error(last, required):
+                criterion_refusal(why)
+        elif v['verdict'] == 'accept':
+            # The approved plan may explicitly skip a review for a simple task,
+            # but there must be an actual successful check-alone on this version.
+            events, _ = review.since_return(R)
+            if not (path == 'task' and (R / 'reviewed').is_file() and (R / 'reviewed').read_text() == 'no'
+                    and any(e.get('role') == 'check-alone' and e.get('event') == 'end' and e.get('outcome') == 'done'
+                            and e.get('version') and h.startswith(e['version']) for e in events)):
+                criterion_refusal('no structured review of the approved criteria')
+        else:
+            criterion_refusal('no structured review of the approved criteria')
+except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+    criterion_refusal(f'criterion scope: {e}')
 end = review.outcome(R)
 if mode == 'gate' and end:
     with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'outcome', 'outcome': end}) + '\n')

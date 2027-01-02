@@ -52,6 +52,8 @@ except (OSError, ValueError, passports.BadPrompt) as e:
     end(2, 'refused', why=str(e))
 T = json.load(open(F / 'tools.json'))
 code_review = role in review.ROLES
+try: required = review.expected(R) if code_review else None
+except (OSError, ValueError, KeyError, IndexError, TypeError) as e: end(2, 'refused', why=f'criterion scope: {e}')
 agreed = task  # the owner said yes to these words, what is added below is not a part of them
 completed, repairs = 0, 0
 if code_review or role == 'coder':
@@ -82,6 +84,7 @@ if code_review or role == 'coder':
         task += '\n\nReviews of single tasks left these defects scored below 5 open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
 try: debt, agreed_on = (registry.closed(registry.load(proj), run), registry.agreed(proj, run)) if code_review else ([], '')
 except registry.Broken as e: end(2, 'refused', why=str(e))
+if required is not None: task += '\n\nFactory-approved criterion IDs: ' + (', '.join(required) or '(none)') + '. Return exactly one criterion record for each of these IDs and no others. Advances and not-yet-due keeps are not judged. Accept only if every listed criterion is met; if a required check is blocked, mark unchecked and return undecided unless a blocking defect already requires reject.'
 if debt: task += '\n\nAlready in the debt registry. Do not report these again. Only with new evidence, a changed contract or a higher severity: then set reopens to the number and say what is new.\n' + registry.told(debt)
 other_design = review.redesign(R) if role == 'coder' else ''
 if other_design: task += '\n\n' + other_design
@@ -173,7 +176,23 @@ if code_review:  # the version before the change, to see what was wrong already
     (j / 'base').mkdir(); index = {**os.environ, 'GIT_INDEX_FILE': str(job / 'base-index')}
     git('read-tree', (R / 'base').read_text().strip(), env=index, check=True); git('checkout-index', '-a', '-f', f"--prefix={j / 'base'}/", env=index, check=True)
 json.dump({'stage_sec': stage_sec, 'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'depth': depth, 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
-if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
+if plan and r['program'] != 'command':
+    # Only scripted models may use the explicit expected-scope fixture placeholder.
+    # Keep literal fixture answers unchanged, including intentionally invalid answers.
+    contents = pathlib.Path(plan).read_text()
+    if '@CRITERIA@' not in contents:
+        shutil.copy(plan, j / 'plan.json')
+    else:
+        fixture = json.loads(contents)
+        for action in fixture:
+            said = action.get('say')
+            if not isinstance(said, str): continue
+            try: answer = json.loads(said)
+            except ValueError: continue
+            if isinstance(answer, dict) and answer.get('criteria') == '@CRITERIA@':
+                answer['criteria'] = [dict(id=c, status='met', evidence='The scripted fixture ran.') for c in required or []]
+                action['say'] = json.dumps(answer)
+        (j / 'plan.json').write_text(json.dumps(fixture))
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
     try: lim = limits.codex(str(place.CODEX)) if r['program'] == 'codex' else json.loads(CL.read_text())
@@ -248,7 +267,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     if role == 'acceptor-stories':
         from plan import story_review_error
         if error := story_review_error(J): end(3, 'broke', why=error, **info)
-    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)))):
+    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on, () if (R / 'owner-said.md').exists() else registry.covered(proj, run)), required=required)):
         end(3, 'broke', why=error, **info)
     report = J.get('report', '')
     if code_review:

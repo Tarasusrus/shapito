@@ -153,19 +153,36 @@ class Plan(papers.Papers):
         for f in ('verdict', 'notes'): (s.R / f).unlink(missing_ok=True)
     def planned(s): s.settle('tasks', 'taskrounds')
     # --- the tasks ---
+    def review_scope(s, k=None):
+        """The exact criteria already due, not advances or keeps which belong to later tasks/stories."""
+        stories = s.data('stories')['stories']
+        home = {c: i for i, y in enumerate(stories, 1) for c in y['criteria']}
+        if k is None:
+            x = s.story()
+            required = [*x['criteria'], *(c for c in x['keeps'] if home[c] <= s.n)]
+            later = []
+        else:
+            L = s.data('tasks')['tasks']; x = L[k - 1]
+            before = [c for y in L[:k - 1] for c in y['closes']]
+            later = [c for c in x['keeps'] if home[c] > s.n or home[c] == s.n and c not in before and c not in x['closes']]
+            required = [*x['closes'], *(c for c in x['keeps'] if c not in later)]
+        if any(c not in criteria(s.text('spec')) for c in required):
+            raise ValueError('the plan names a criterion absent from the requirements')
+        return list(dict.fromkeys(required)), later
     def task_order(s, k):
         d = s.data('tasks'); L = d['tasks']; x = L[k - 1]; ac = criteria(s.text('spec')); w = s.order(); o = w['order']; lines = lambda c: '\n'.join('- ' + ac[i] for i in c)
         rel = lambda n: str(s.file(n).relative_to(s.P)); part = lambda head, body: f'\n\n{head}\n{body}' if body else ''
-        home = {c: i for i, y in enumerate(s.data('stories')['stories'], 1) for c in y['criteria']}; before = [c for y in L[:k - 1] for c in y['closes']]
-        later = [c for c in x['keeps'] if home[c] > s.n or home[c] == s.n and c not in before and c not in x['closes']]
+        required, later = s.review_scope(k)
         t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later and c not in x['closes']])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
         t += part('Acceptance contract, agreed before the code. For the criteria below it is the whole bar: a failure inside it is a defect, an input outside it is a change of the requirements and no defect of this task, unless it loses data or gives away a secret.', contract.text(d.get('contract', []), [*x['closes'], *(c for c in x['keeps'] if c not in later)], dos(L[:k]), dos(L[k:])))
         t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('The owner agreed that this is not there yet, do not build it and do not reject the work for it:', '\n'.join('- ' + y for y in d.get('later', []))) + part('The design was objected to. What the owner was told and agreed to:', d.get('settled', '')) + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
-        return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
+        return {'spec': w['spec'], 'review_criteria': required, 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
     def build(s):
         import order as door, review; fake = os.environ.get('FAKE') == '1'
         if not (s.R / 'begun').exists():
+            w = s.order(); w['review_criteria'] = s.review_scope()[0]
+            (s.R / 'order.json').write_text(json.dumps(w, ensure_ascii=False))
             for f in ('verdict', 'notes', 'approved-version'): (s.R / f).unlink(missing_ok=True)
             (s.R / 'begun').touch(); s.log(role='owner', event='begun')
         for k, x in enumerate(s.data('tasks')['tasks'], 1):

@@ -6,6 +6,6 @@
   }
  },
  {
-  "say": "{\"verdict\": \"reject\", \"receipt\": \"@RECEIPT@\", \"owner\": \"add(2,3) gives 6, python3 test_calc.py fails\", \"criteria\": [], \"findings\": [{\"id\": \"F-01\", \"criterion_id\": null, \"kind\": \"defect\", \"score\": 2, \"area\": \"spec\", \"case\": \"required\", \"origin\": \"introduced\", \"base_result\": \"The example passes.\", \"owner_note\": null, \"title\": \"add(2,3) gives 6, python3 test_calc.py fails\", \"impact\": \"The main workflow fails.\", \"reproduction\": {\"steps\": \"Run the task example.\", \"expected\": \"Expected result.\", \"actual\": \"Incorrect result.\"}}]}"
+  "say": "{\"verdict\": \"reject\", \"receipt\": \"@RECEIPT@\", \"owner\": \"add(2,3) gives 6, python3 test_calc.py fails\", \"criteria\": \"@CRITERIA@\", \"findings\": [{\"id\": \"F-01\", \"criterion_id\": null, \"kind\": \"defect\", \"score\": 2, \"area\": \"spec\", \"case\": \"required\", \"origin\": \"introduced\", \"base_result\": \"The example passes.\", \"owner_note\": null, \"title\": \"add(2,3) gives 6, python3 test_calc.py fails\", \"impact\": \"The main workflow fails.\", \"reproduction\": {\"steps\": \"Run the task example.\", \"expected\": \"Expected result.\", \"actual\": \"Incorrect result.\"}}]}"
  }
 ]

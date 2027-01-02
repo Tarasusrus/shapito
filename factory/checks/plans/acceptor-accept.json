@@ -13,6 +13,6 @@
   }
  },
  {
-  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"owner\": \"VERDICT: accept\", \"criteria\": [], \"findings\": []}"
+  "say": "{\"verdict\": \"accept\", \"receipt\": \"@RECEIPT@\", \"owner\": \"VERDICT: accept\", \"criteria\": \"@CRITERIA@\", \"findings\": []}"
  }
 ]

@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import re
 import tempfile
 import time
 
@@ -224,7 +225,56 @@ def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def validate(answer, known=None):
+def expected(run):
+    """The factory's structured order and approved plan, never the reviewer's list.
+    Old free-text orders have no machine-readable criterion scope."""
+    f = run / 'order.json'
+    if not f.exists():
+        return None
+    w = json.loads(f.read_text())
+    path = w['order'].get('path')
+    if path not in ('story', 'task') or 'spec' not in w:
+        return None
+    from plan import Plan
+    name = run.name
+    if path == 'task':
+        match = re.fullmatch(r'(.+-s[1-9]\d*)-t([1-9]\d*)-[1-9]\d*', name)
+        if not match:
+            raise ValueError('the task order has no part and task number')
+        part, k = match.group(1), int(match.group(2))
+    else:
+        part, k = name, None
+    p = Plan(part); p.P = run / 'project'
+    required, _ = p.review_scope(k)
+    if 'review_criteria' in w and w['review_criteria'] != required:
+        raise ValueError('the criterion scope differs from the approved order')
+    return required
+
+
+def criteria_error(answer, required):
+    """Check the structured scope and statuses, including persisted reviews before delivery."""
+    if required is None:
+        return ''
+    rows = answer.get('criteria')
+    if not isinstance(rows, list) or any(not has_keys(row, 'id status evidence') or
+            not all(nonempty(row[k]) for k in row) or row['status'] not in ('met', 'failed', 'unchecked') for row in rows):
+        return 'invalid criterion records'
+    ids = [row['id'] for row in rows]
+    if len(ids) != len(set(ids)):
+        return 'duplicate criterion'
+    missing, unknown = set(required) - set(ids), set(ids) - set(required)
+    if missing or unknown:
+        return f'criterion scope differs from the approved plan: missing {sorted(missing)}, unknown {sorted(unknown)}'
+    failed = {row['id'] for row in rows if row['status'] == 'failed'}
+    unchecked = {row['id'] for row in rows if row['status'] == 'unchecked'}
+    if answer.get('verdict') == 'accept' and (failed or unchecked):
+        return f'accept requires all approved criteria met: failed {sorted(failed)}, unchecked {sorted(unchecked)}'
+    if failed - {f['criterion_id'] for f in blockers(answer)}:
+        return 'a failed approved criterion needs a linked blocking finding; lack of evidence is unchecked'
+    return ''
+
+
+def validate(answer, known=None, required=None):
     """Check relationships the provider schema cannot encode, and validate fallback JSON.
     `known` is (earlier reviews, the registry, the contract): with it the program marks what may not return the work."""
     if not has_keys(answer, 'verdict receipt criteria findings owner'):
@@ -300,7 +350,7 @@ def validate(answer, known=None):
         return 'a critical defect that does not return the work needs an owner_note'
     if answer['verdict'] == 'accept' and any(row['origin'] == 'unknown' and not row.get('late') for row in spared):
         return 'a critical defect of unknown origin requires undecided'
-    return ''
+    return criteria_error(answer, required)
 
 
 def blockers(answer):
