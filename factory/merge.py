@@ -106,6 +106,7 @@ def with_debt(h):
     """The delivered version carries the registry: what this work left unrepaired, beside what was there already."""
     reviews = review.history(R); open_ = [f for _, f in review.deferred(reviews).values()]
     left = review.blockers(reviews[-1]) if reviews and v['verdict'] != 'accept' else []; open_ += left  # taken at the limit with these open
+    if by_itself: left = left + [f for f in review.spared(reviews) if not f.get('late')]  # the review of the part is asked to check these again
     if not open_: return h
     g = lambda *a, **k: subprocess.run(['git', '-C', R / 'project', '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, check=True, **k).stdout.strip()
     with tempfile.TemporaryDirectory() as tmp:

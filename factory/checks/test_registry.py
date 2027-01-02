@@ -131,6 +131,14 @@ class RegistryTests(unittest.TestCase):
             self.assertIn('Finding F1', git(P, 'show', 'shapito/w:docs/shapito/debt.md'))
             self.assertEqual(git(P, 'rev-parse', 'shapito/w~1'), base)
             self.assertEqual(registry.load(R / 'project'), [])  # the checked version itself is not changed
+            self.assertNotIn('"open"', git(P, 'show', 'shapito/w:docs/shapito/debt.md'))
+            old = judged(answer({**finding('F2', 2), 'origin': 'existing', 'owner_note': 'n'}, verdict='accept'))
+            (R / 'reviews.jsonl').write_text(json.dumps({**old, 'round': 1, 'version': head}) + '\n')
+            git(P, 'branch', '-qD', 'shapito/w'), (R / 'delivered').unlink()
+            done = subprocess.run([sys.executable, Path(__file__).resolve().parents[1] / 'merge.py', 'w', 'deliver'],
+                                  env={'PATH': '/usr/bin:/bin:/usr/local/bin', 'SHAPITO_HOME': str(home)}, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn('"open": true', git(P, 'show', 'shapito/w:docs/shapito/debt.md'))  # the part checks it again
 
 
 if __name__ == '__main__':

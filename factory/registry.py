@@ -98,7 +98,7 @@ def case_of(part, finding):
 
 def add(entries, findings, part, contract, left=()):
     """One entry for one cause, however many inputs showed it; it keeps the worst score and any proof.
-    `left` are serious defects a task was saved with at the limit: the review of its part may still return them."""
+    `left` are the serious defects of a task that the review of its part checks again: it may still return them."""
     entries = [dict(e) for e in entries]
     for f in findings:
         case = f.get('case') if f['kind'] == 'defect' else None
@@ -133,7 +133,7 @@ def render(entries):
 
 
 def closed(debt, run):
-    """The entries this review may not bring up again: all but those the tasks of this very part were saved with."""
+    """The entries this review may not bring up again: all but those it is asked to check after the tasks of its own part."""
     return [e for e in debt if not (e.get('open') and e['part'].startswith(run + '-t'))]
 
 

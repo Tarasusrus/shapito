@@ -18,11 +18,13 @@ whole(){ new a; was=$(cd $t/a; git status --porcelain; git log --format=%H); pla
  is "built, shown, taken" "$(go a 'да\nда\n') $(grep -c 'готова: PART-1' $t/a.out)" "0 1"; b=shapito/${p}a-s1
  is "the second task stood on the first" "$(git -C $t/a show $b:log.txt | n)" 2; is "a tester only where the task asks for one" "$(began a-s1-t1-1 tester) $(began a-s1-t2-1 tester)" "0 1"; is "one commit of the owner on top of the requirements" "$(git -C $t/a log --format='%an %s' shapito/${p}a..$b)" "Owner PART-1"
  is "whoever builds and judges a task knows what was put off" "$(cat runs/${p}a-s1-t2-1/*-coder/brief.md runs/${p}a-s1-t2-1/*-acceptor/brief.md | grep -c LATER-WORDS)" 2
- is "a simple task has no reviewer of its own, a risky one has" "$(began a-s1-t1-1 acceptor) $(began a-s1-t2-1 acceptor)" "0 1"
+ is "with one new check or a risk a task has a reviewer" "$(began a-s1-t1-1 acceptor) $(began a-s1-t2-1 acceptor)" "1 1"
  is "the brief of a task: its criteria, not those of others" "$(grep -c 'AC-1.1 WHEN' runs/${p}a-s1-t1-1/*-coder/brief.md) $(grep -c 'AC-1.2 WHEN' runs/${p}a-s1-t1-1/*-coder/brief.md)" "1 0"
  is "what belongs to a later part is not asked for now, what holds already is" "$(for i in 1 2; do for c in 1 3; do grep -B1 "AC-1.$c WHEN" runs/${p}a-s1-t$i-1/*-coder/brief.md | grep -oE 'come later|must not break|must hold' | tr ' ' - ; done; done | tr '\n' ' ')" "must-hold come-later must-not-break come-later "
  is "the next part stands on this one and is the last" "$(go a 'да\nда\nда\n') $(git -C $t/a show shapito/${p}a-s2:log.txt | n) $(grep -c 'последняя часть' $t/a.out) $(began a-s2 author-stories)" "0 3 1 0"
  is "their project has not moved" "$(cd $t/a; git status --porcelain; git log --format=%H)" "$was"; }
+simple(){ new h; plans h-s1 stories-good design-good tasks-simple; go h 'да\nда\nда\n' > /dev/null
+ is "a simple task has no reviewer, the checks accept it and the part is built" "$(began h-s1-t1-1 acceptor) $(began h-s1-t1-1 check-alone) $(began h-s1-t2-1 acceptor) $(ls runs/${p}h-s1/built-* | n)" "0 1 1 2"; }
 asks(){ new b; plans b-s1 stories-good design-good "tasks-silent tasks-good" judge-reject acceptor-accept coder-asks; go b 'да\n' > /dev/null; is "a disputed design goes on, the dispute goes to the analyst" "$(began b-s1 acceptor-design) $(grep -l 'JUDGE-SAYS' runs/${p}b-s1/*-author-tasks/brief.md | n)" "2 2"
  is "a dispute is not passed over in silence: the owner sees it and what is put off before the yes" "$(began b-s1 author-tasks) $(grep -c 'ещё не будет' $t/b.out) $(grep -c 'LATER-WORDS' $t/b.out) $(grep -c 'JUDGE-SAYS' $t/b.out) $(grep -c 'Что с этим будет: SETTLED-WORDS' $t/b.out)" "2 1 1 1 1"
  go b 'да\n' > /dev/null; is "a question of the coder reaches the owner" "$(grep -c 'Агентам нужен' $t/b.out)" 1; for i in 1 2; do echo coder-line > runs/${p}b-s1/plans-task-coder; done
@@ -44,4 +46,4 @@ old(){ new f; plans f-s1 stories-good design-good tasks-good judge-accept "accep
  is "the first review of the whole part checks it again, the second does not start over" "$(grep -l OLD-DEFECT-42 $B/*-acceptor/brief.md | n) $(began f-s1 acceptor)" "1 2"
  new g; plans g-s1 stories-good design-good tasks-good judge-accept acceptor-old; echo '{"level": "light", "reviews": 1}' > runs/${p}g/effort.json; go g 'да\nда\n' > /dev/null; is "the owner reads of it before the yes" "$(sed '/готова: PART-1/,$!d; /Агенты работали/q' $t/g.out | grep -c СТАРАЯ-ОШИБКА-42)" 1
  is "a part and its tasks are worth what the requirements are worth" "$(cat runs/${p}g-s1/effort.json runs/${p}g-s1-t[12]-1/effort.json | grep -o '"reviews": 1' | n)" 3; }
-set -- ${2:-whole asks stops back odd old}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 30 $t/*.out; echo $t; exit 1; }
+set -- ${2:-whole simple asks stops back odd old}; for x; do $x & done; wait; [ ! -e $t/bad ] && rm -rf $t || { tail -n 30 $t/*.out; echo $t; exit 1; }
