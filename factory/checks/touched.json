@@ -33,6 +33,8 @@
   "factory/dags/round-light": ["PROCESS", "WORK"],
   "factory/dags/round-paper": ["PROCESS", "PAPER", "PART"],
   "factory/effort.": ["review", "roles", "paths", "killed", "part", "part-old"],
+  "factory/metrics.py": ["metrics"],
+  "factory/checks/test_metrics.py": ["metrics"],
   "factory/limits.py": ["review", "roles", "paths"],
   "factory/notify.sh": ["door"],
   "factory/review.py": ["review", "roles", "paths", "project", "killed", "part-hard", "part-old"],
