@@ -9,18 +9,33 @@ handler_on:
 steps:
   - id: order
     run: python3 order.py need ${RUN} path-story
-  - id: stories
+  - id: saidstories
     depends: [order]
+    run: python3 said.py ${RUN}
+    output: STORY_BACK
+  - id: stories
+    depends: [saidstories]
     preconditions: [{condition: "python3 plan.py ${RUN} cut"}]
     action: dag.run
-    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", PAPER: stories}}
+    with: {dag: round-paper, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}", BACK: "${STORY_BACK}", PAPER: stories}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
     continue_on: {skipped: true}
   - id: cut
     depends: [stories]
-    run: if python3 plan.py ${RUN} cut; then echo stories > "@HOME@/runs/${RUN}/nothing-to-show"; exit 1; fi
-  - id: saidplan
+    run: python3 plan.py ${RUN} show-stories
+  - id: storyplan
     depends: [cut]
+    preconditions: [{condition: "python3 plan.py ${RUN} awaiting-stories"}]
+    action: human.task
+    with:
+      prompt: "Accept the proposed stories?"
+      push_back: {rewind_to: saidstories, form: {type: object, required: [why], properties: {why: {type: string, minLength: 1, title: "What is wrong with the decomposition"}}}}
+    continue_on: {skipped: true}
+  - id: stories_agreed
+    depends: [storyplan]
+    run: python3 plan.py ${RUN} agree-stories
+  - id: saidplan
+    depends: [stories_agreed]
     run: python3 said.py ${RUN}
     output: BACK  # how many times it was sent back: without it Dagu takes the rounds after a return for the ones already done
   - id: designrounds

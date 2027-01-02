@@ -1,0 +1,20 @@
+{
+ "program": "codex",
+ "model": "gpt-6.2-sol",
+ "tools": [
+  "run"
+ ],
+ "must_call": [
+  "run"
+ ],
+ "delivers": [],
+ "minutes": 10,
+ "judges": true,
+ "instruction": "method/acceptor-paper.md",
+ "practices": [
+  "story-contract"
+ ],
+ "here": "Judge the whole epic decomposition in @SPEC@/stories.md against @SPEC@/spec.md and the shared decomposition contract. Ignore the current-story task boundary: this review is the whole list before any design. Inspect the actual documents and relevant project facts with your tools. For every blocking objection, give the piece ID or criterion, scenario, and consequential failure. Use BLOCKER: for these and REMARK: for non-blocking observations. Reject only if at least one grounded BLOCKER would invalidate the decomposition; do not block on a preferred style, a different valid grouping or the presence of justified technical enablers. If the review cannot determine a consequential point, use undecided and say which check could not be done. On a repeat, check previous blockers first; only newly discovered critical defects justify new blockers. The final fields are verdict, receipt (none), report (English, blockers first, then remarks), and owner (plain concise summary in the owner's language). Do not write any files.",
+ "for_owner": "the field `owner`",
+ "reads_notes": true
+}

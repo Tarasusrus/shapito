@@ -1,0 +1,40 @@
+{
+  "stories": [
+    {
+      "id": "E1",
+      "type": "enabler",
+      "title": "Lossless store migration with rollback",
+      "beneficiary": "Maintainer",
+      "outcome": "Migrate and roll back existing stored records without losing IDs or fields",
+      "verification": "Compare exact record IDs and fields before/after migration and repeated migration using the existing reader; verify it still returns the same list. After normal rollback and injected failure, verify the original unversioned storage bytes are exactly restored and the existing reader still works.",
+      "why": "This pays down independently measurable data-loss risk for every current and future use of the store, not merely CSV export",
+      "estimated_tasks": 3,
+      "depends_on": [],
+      "criteria": [
+        "AC-1.1",
+        "AC-1.2"
+      ],
+      "keeps": []
+    },
+    {
+      "id": "S2",
+      "type": "user_story",
+      "title": "Export records as CSV",
+      "beneficiary": "User exporting records",
+      "outcome": "Download a CSV representing stored records",
+      "verification": "Parse CSV including a field containing a comma and compare to the stored records",
+      "why": "A new independently usable export capability distinct from the migration; use the already verified versioned store",
+      "estimated_tasks": 2,
+      "depends_on": [
+        "E1"
+      ],
+      "criteria": [
+        "AC-2.1"
+      ],
+      "keeps": [
+        "AC-1.1",
+        "AC-1.2"
+      ]
+    }
+  ]
+}

@@ -150,6 +150,22 @@ lists the saved revisions and the corresponding text files. Use
 inline instructions in a role or an instrument, update that source’s checksum
 in `factory/prompt-sources.md` and record a new revision of that document.
 
+### Epic decomposition
+
+The analyst writes a list of coherent user stories and justified technical
+enablers. Both the author and independent paper acceptor load the registered
+`factory/practices/story-contract.md`. The factory checks all AC assignments,
+stable IDs, outcome, verification, task estimate, and ordered dependencies.
+The acceptor checks meaning (critical blockers only); a failed review repeats
+the decomposition before the owner sees it, never design. A non-blocking
+remark remains advice. After bounded attempts without acceptance the work
+stops; the rejected list is not offered as ready to build.
+
+The owner approves the whole decomposition before the architect starts, and
+can return it to the analyst. That decision is bound to the exact document.
+A later rejection of an individual design or task list goes back only to the
+design and task stages. Previously delivered legacy stories remain readable.
+
 ### Archivist
 
 `shapito archivist` reconciles the current project with its document journal.
