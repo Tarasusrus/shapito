@@ -807,6 +807,25 @@ runpy.run_path('order.py', run_name='__main__')
         self.assertFalse((self.run_dir / 'delivered').exists())
         self.assertEqual(self.git(self.owner, 'rev-parse', 'HEAD'), self.base)
 
+    def test_escalated_without_any_completed_review_cannot_be_debt(self):
+        self.checkout()
+        task = self.home / 'runs' / 'sample-t1-1'
+        self.run_dir.rename(task)
+        (task / 'escalated').write_text('ESCALATED')
+        shown = self.ask('def escalated(run):', 'def aside(run):',
+                         "def ask(*args): return 'долг'\ndef yes(a): return a == 'да'\nprint(escalated('sample'))")
+        self.assertIn('Нет завершённой приёмки', shown)
+        self.assertIn('False', shown)
+        self.assertTrue((task / 'escalated').exists())
+        self.assertFalse((task / 'take-as-debt').exists())
+        shown = self.ask('def escalated(run):', 'def aside(run):',
+                         "def ask(*args): return 'да'\ndef yes(a): return a == 'да'\nprint(escalated('sample'))")
+        self.assertIn('True', shown)
+        self.assertFalse((task / 'escalated').exists())
+        self.assertFalse((task / 'take-as-debt').exists())
+        self.assertEqual(json.loads((task / 'verdict').read_text())['verdict'], 'reject')
+        self.assertEqual(review.journal_of(task)[-1]['event'], 'returned')
+
     def test_unclear_origin_at_the_limit_is_for_the_owner_where_one_is_asked(self):
         self.checkout()
         version = self.version('checked')

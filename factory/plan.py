@@ -213,7 +213,7 @@ class Plan(papers.Papers):
             if (S / 'question.md').exists(): shutil.copy(S / 'question.md', s.R / 'question.md'); s.log(role='shapito', event='end', outcome='asks', task=x['id'], why=(S / 'question.md').read_text()[:600]); sys.exit(6)
             if not (S / 'delivered').exists():
                 e = [json.loads(l) for l in open(S / 'journal.jsonl')] if (S / 'journal.jsonl').exists() else []; e = [y for y in e if y['event'] == 'end' and (y['outcome'] != 'done' or y['role'].startswith('acceptor'))]
-                open_ = (S / 'escalated').read_text() + ': открыты серьёзные дефекты, решать тебе.\n' if (S / 'escalated').exists() else ''
+                open_ = (S / 'escalated').read_text() + ': работа не принята, решать тебе. ' if (S / 'escalated').exists() else ''
                 s.log(role='shapito', event='end', outcome='stopped', task=x['id'], why=f"{open_}{x['result']}\n{(e[-1].get('why') or e[-1].get('text', '')) if e else ''}"[:1500]); sys.exit(1)
             b = (S / 'delivered').read_text(); s.git('merge', '-q', '--ff-only', b); done.write_text(s.git('rev-parse', 'HEAD')); s.git('branch', '-q', '-D', b); s.log(role='shapito', event='built', task=x['id'], version=done.read_text()[:7])
 def following(run):

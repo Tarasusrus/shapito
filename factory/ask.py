@@ -98,6 +98,13 @@ def escalated(run):
         history = review.history(S)
         last = history[-1] if history else {}
         end = (S / 'escalated').read_text()
+        if not history:
+            # A coder/check can fail before the first completed review. There is
+            # no evidence to waive as debt; let the owner authorize one more try.
+            print('Нет завершённой приёмки. Сама задача не принимается.')
+            if not yes(ask('Ответь «да», чтобы повторить проверку и исправление. Без приёмки принять задачу в долг нельзя.', f'Вернуться: shapito do {run}')): return False
+            review.returned(S, 'The owner asked to retry the stopped task; a completed review is still required.', git('-C', S / 'project', 'rev-parse', 'HEAD').stdout.strip())
+            continue
         undecided = last.get('verdict') == 'undecided' or (S / 'verdict').exists() and json.loads((S / 'verdict').read_text()).get('verdict') == 'undecided'
         if undecided:
             print('\nВторой агент не смог подтвердить существенную проверку. Сама задача не принимается:\n' + review.undecided_details(last))
