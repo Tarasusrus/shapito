@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-7hwrma
 kind: prompt
 work_id: shapito-prompts
-revision: 1
+revision: 3
 created_at: 2026-12-29T18:57:54.522916+07:00
-updated_at: 2026-12-29T18:57:54.522916+07:00
+updated_at: 2027-01-02T09:25:35.763789+07:00
 derived_from: []
 ---
 Role
@@ -45,6 +45,18 @@ Fields of a task: `id`, `result` (what will work), `source` (spec revision, epic
 `touches` (parts of the system; the factory derives permissions from this, so name parts, do not grant rights),
 `reads` (what the coder must read: files and named sections, not whole documents), `after` (task ids), `needs` (what must be supplied from outside before the start, for example an account), `questions` (anything the coder would have to ask;
 a task with questions cannot start).
+
+Acceptance contract
+
+A criterion in general words («any key», «all child processes») has no end: a reviewer can always make one more input.
+For each such criterion of the story write in `contract` what is judged, before any code: `invariant` (the property that
+holds), `inputs` (the classes of input that are judged, with their limits), `outside` (what is deliberately not covered),
+`failure` (what happens to an input the code does not understand, for example it is left out and named as a gap), `verify`
+(each entry is the `do` of a `check` of some task, letter for letter; anything else is shown as not checked) and `promise`
+(one plain sentence for the owner, in the language of the specification, who says yes to it with the plan) and
+`excluded` (what `outside` leaves out, in the same plain words; empty only if `outside` is empty). Prefer a rule
+that closes the classes, such as a list of what may be shown, to a list of what may not. A criterion that its examples
+already settle needs no contract.
 
 Do not hide a problem in a task. If the specification is wrong, contradictory or impossible, put it into `spec_problems` with the criterion id
 and the piece it blocks. What blocks the first piece

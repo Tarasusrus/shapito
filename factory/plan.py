@@ -5,12 +5,13 @@ plan.py RUN cut       exit 0 if the requirements are not cut into parts yet
 plan.py RUN designed  is there a design to stand on; what the judge still held against it goes to the analyst
 plan.py RUN planned   is there a plan to show
 plan.py RUN build     does the tasks in order, each on top of the one before; goes on where it stopped. Exit 6: a question to the owner"""
-import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue, effort
+import json, os, pathlib, re, shutil, subprocess, sys, time, papers, place, tongue, effort, contract
 TASKS, READING, DESIGN_WORDS = 8, 30000, 1500
 SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left to the coder']
 def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
 def strings(x): return isinstance(x, list) and all(isinstance(i, str) and i.strip() for i in x)
 def words(x): return isinstance(x, str) and bool(x.strip())
+def dos(tasks): return [c['do'] for x in tasks for c in x['check']]
 def fenced(d): return '```json\n' + json.dumps(d, ensure_ascii=False, indent=1) + '\n```\n'
 class Plan(papers.Papers):
     def __init__(s, run): super().__init__(run); s.work, n = run.rsplit('-s', 1); s.n = int(n)
@@ -33,7 +34,7 @@ class Plan(papers.Papers):
             show = ''.join(f"{i}. **{x['title']}**. {x['why']} ({', '.join(x['criteria'])})\n" for i, x in enumerate(d['stories'], 1)); wrong = s.write('plan', f'# Части\n\n{show}\n{fenced(d)}', spec, name='stories', work=s.work)
         elif not wrong and stage == 'design': wrong = s.write('design', f.read_text().strip() + '\n', spec, at('stories', s.work))
         elif not wrong:
-            show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)) + (('\nЕщё не войдёт:\n' + ''.join(f'- {y}\n' for y in d['later'])) if d['later'] else ''); wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
+            show = ''.join(f"{i}. {x['result']} ({', '.join(x['closes'] or x['advances'])})\n" for i, x in enumerate(d['tasks'], 1)) + (('\nЕщё не войдёт:\n' + ''.join(f'- {y}\n' for y in d['later'])) if d['later'] else ''); agreed = contract.text(d.get('contract', []), s.story()['criteria'], dos(d['tasks'])); show += f'\nAcceptance contract:\n{agreed}\n' if agreed else ''; wrong = s.write('plan', f"# Задачи: {s.story()['title']}\n\n{show}\n{fenced(d)}", at('design'), at('stories', s.work), name='tasks')
         if not wrong and stage == 'tasks': (s.R / 'check').write_text(d['check']); (s.R / 'red').write_text(d['red'].strip())
         if not wrong: (s.R / f'made-{stage}').touch()  # said.py takes it away when the owner sends the plan back: what they refused is not shown again as new
         s.close(stage, wrong, stage != 'design')
@@ -70,6 +71,7 @@ class Plan(papers.Papers):
                 else: bad.append(f'{i} reads {r}, there is no such file')
             if size // 3 > READING: bad.append(f'{i} has about {size // 3} tokens to read, {READING} at most: name less or cut the task')
             seen.append(i)
+        bad += contract.wrong(d.get('contract', []), mine)
         home = [c for x in L for c in x['closes']]
         return bad + [f'{c} is closed by no task' for c in mine if c not in home] + [f'{c} is closed by {home.count(c)} tasks, one must do it' for c in dict.fromkeys(home) if home.count(c) > 1]
     # --- between the steps ---
@@ -90,6 +92,7 @@ class Plan(papers.Papers):
         later = [c for c in x['keeps'] if home[c] > s.n or home[c] == s.n and c not in before and c not in x['closes']]
         t = x['result'] + part('It must hold in full when you are done:', lines(x['closes'])) + part('It moves these forward, they need not hold yet:', lines(x['advances'])) + part('It must not break these:', lines([c for c in x['keeps'] if c not in later and c not in x['closes']])) + part('These come later and need not hold yet, nobody judges them now. Only keep what already holds of them and do not close the way to them:', lines(later))
         t += part('What is checked:', '\n'.join(f"- {'[new] ' if c['new'] else ''}{c['do']} -> {c['see']}" for c in x['check'])) + part('Parts it touches:', ', '.join(x['touches'])) + part('Read first:', '\n'.join('- ' + r for r in x['reads']))
+        t += part('Acceptance contract, agreed before the code. For the criteria below it is the whole bar: a failure inside it is a defect, an input outside it is a change of the requirements and no defect of this task, unless it loses data or gives away a secret.', contract.text(d.get('contract', []), [*x['closes'], *(c for c in x['keeps'] if c not in later)], dos(L[:k]), dos(L[k:])))
         t += f"\n\nIt is one task of a bigger work. The design it follows is {rel('design')}, the requirements are {rel('spec')}. Do not change these documents." + part('The owner agreed that this is not there yet, do not build it and do not reject the work for it:', '\n'.join('- ' + y for y in d.get('later', []))) + part('The design was objected to. What the owner was told and agreed to:', d.get('settled', '')) + part('Done before you:', '\n'.join('- ' + y['result'] for y in L[:k - 1])) + part('Done after you by others, leave it to them:', '\n'.join('- ' + y['result'] for y in L[k:]))
         return {'spec': w['spec'], 'say': x['result'], 'order': {**{f: o[f] for f in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': t, 'done_when': 'everything under "What is checked" is seen and the check of the project passes', 'check': d['check'], 'path': 'task', 'why': 'a task of ' + s.run, **({'red': d['red']} if k == 1 and d['red'].strip() else {})}}
     def build(s):
@@ -139,7 +142,7 @@ def begin(run, project, fake=False):
     c('checkout', '-q', '-B', 'work', tip); c('remote', 'remove', 'origin'); c('config', 'user.name', 'factory'); c('config', 'user.email', 'factory@local'); (R / 'base').write_text(tip); (R / 'project-path').write_text(project)
     d = papers.Papers(run).docs(work)
     if d.get('spec', ' ')[0] != 'accepted': shutil.rmtree(R); sys.exit(f'Не нашёл принятых требований ни в ветке {last}, ни в текущей. Верни ветку и запусти снова.')
-    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. What the owner agreed to do without for now is under `later` and `settled` in tasks.md: nobody rejects the work for it.'
+    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. What the owner agreed to do without for now is under `later` and `settled` in tasks.md: nobody rejects the work for it. The acceptance contract is under `contract` there: for the criteria it names it is the whole bar.'
     w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
     effort.inherit(W, R); (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)

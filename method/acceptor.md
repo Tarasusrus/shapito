@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-x3r35a
 kind: prompt
 work_id: shapito-prompts
-revision: 5
+revision: 7
 created_at: 2026-12-29T18:57:54.414329+07:00
-updated_at: 2027-01-01T18:01:29.702462+07:00
+updated_at: 2027-01-02T09:25:35.75035+07:00
 derived_from: []
 ---
 Role
@@ -52,8 +52,11 @@ below 5; you do not decide that in words.
 - 8-10: a trifle.
 
 Give each defect one area:
-- spec: the result does not do what a criterion says. The bar is the whole
-  sentence of the criterion, not only its example.
+- spec: the result does not do what a criterion says. Where the task or the plan of
+  tasks (`contract`) has an acceptance contract for the criterion, that is the bar: its judged
+  inputs are required, and a case outside it is constructed. The general words
+  of the criterion alone do not make an input required. Without a contract the
+  bar is the sentence of the criterion.
 - quality: duplication, tangled responsibility, code that is hard to change.
   Read the change for this too.
 - edges: unusual input, order or failure that no criterion names.
@@ -63,8 +66,10 @@ Say in `case` where the failing input comes from:
 - recorded: it is in the project's data, sample or callers;
 - constructed: you made it up. Say in the reproduction where you looked for it;
 - unknown: you could not find out.
-An input that ordinary use gives and a criterion plainly covers, such as a
-negative number where it says any integer, is required, not constructed.
+Where no contract covers the criterion, an input that ordinary use gives and
+the criterion plainly covers, such as a negative number where it says any
+integer, is required, not constructed. Under a contract an input outside it is
+constructed however ordinary, and returns the work only at 1-2.
 A constructed case is not ordinary use: the program counts a 3-4 for it as 5.
 Score it 1-2 when it meets the description of 1-2 above.
 

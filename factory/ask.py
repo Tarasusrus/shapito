@@ -2,7 +2,7 @@
 """The only door for a person, run in the folder of their project: the talk, the yes, the work, a question on the way back, taking it or sending it back.
 shapito do          a new work
 shapito do NAME     go on with a work that was left"""
-import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review
+import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review, contract
 F, H = place.F, place.H; PYT = sys.executable
 os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
 def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
@@ -103,7 +103,7 @@ def part(run):
     if not (R / 'begun').exists():
         later = p.data('tasks').get('later', []); j = next((y for y in reversed(events(run)) if y['role'] == 'acceptor-design' and y['event'] == 'end' and y['outcome'] == 'done'), {})
         doubt = '\n\nВторой агент возражал против устройства:\n' + (j.get('owner') or j.get('text', ''))[:900] + '\nЧто с этим будет: ' + p.data('tasks').get('settled', 'не сказано') if (R / 'notes-acceptor-design.md').exists() else ''
-        print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + (('\n\nВ этой части ещё не будет:\n' + '\n'.join('- ' + y for y in later)) if later else '') + doubt + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
+        print(f"\nЧасть {p.n} из {of}: {x['title']}\n{x['why']}\n\nЗадачи:\n" + '\n'.join('- ' + t['result'] for t in L) + (('\n\nВ этой части ещё не будет:\n' + '\n'.join('- ' + y for y in later)) if later else '') + (('\n\nГраницы приёмки для этих критериев:' + contract.for_owner(agreed, plan.dos(p.data('tasks')['tasks']))) if (agreed := p.data('tasks').get('contract')) else '') + doubt + f"\n\nЭто примерно {max(1, round(len(L) * 6 / 10)) * 10} минут работы агентов. Каждую задачу проверит второй агент, готовую часть посмотришь ты."); return
     e = events(run); last = next((y for y in reversed(e) if y['role'] == 'acceptor' and y['event'] == 'end' and y['outcome'] == 'done'), {})
     print(f"\nЧасть {p.n} из {of} готова: {x['title']}\n\nСделано:\n" + '\n'.join('- ' + t['result'] for t in L)); aside(run)
     print('\n' + ('Второй агент проверил всю часть и принял.' if accepted(run) else 'Второй агент ' + ('не смог решить, годится ли она' if verdict(run) == 'undecided' else 'её НЕ принял') + ':\n' + (last.get('owner') or last.get('text', ''))[:1500]))

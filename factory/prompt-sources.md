@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-n7hsln
 kind: prompt
 work_id: shapito-prompts
-revision: 3
+revision: 5
 created_at: 2026-12-29T18:57:54.497305+07:00
-updated_at: 2026-12-30T08:28:48.976429+07:00
+updated_at: 2027-01-02T09:25:35.777547+07:00
 derived_from: []
 ---
 {
@@ -27,7 +27,7 @@ derived_from: []
   "factory/roles/author-goal.json": "869dfa50cb667807a25d6130724762a50cc9020d7db39a1c2a0457ce3b11efc0",
   "factory/roles/author-spec.json": "e6abbb2477f6cc2546991961c391eb60f8bfa3f26de9305d0ce451e0d185c029",
   "factory/roles/author-stories.json": "280c7088dd50e844f88ac8d5cfa3d102c677bac40a5bce8ea546d9a115e0c906",
-  "factory/roles/author-tasks.json": "9570fe15ba1b6546494073c4d883fbc59fbd7fafed98eccb4c0f687e3afe2b0f",
+  "factory/roles/author-tasks.json": "c3d3cec003a85226b5b4e8e5734c780391924336121d79426afe6c0d12aeb929",
   "factory/roles/check-alone.json": "8fdab5479b1caa625d1bd5031323b36ff243b6cbd89416c92df6d71fc9e0eaa0",
   "factory/roles/check-first.json": "199dece176836dd60e62e6c99daf03f98b6f4969a3da3764d567812ad823a83b",
   "factory/roles/check-plan.json": "3b825c59d5f5139266f5aecf50c3369e4841ac4d14c11ce842b4b4b6886f718a",
