@@ -173,9 +173,18 @@ def outcome(run):
     last = reviews[-1]
     if last['verdict'] == 'accept':
         return 'ACCEPTED_WITH_FINDINGS' if last['findings'] else 'ACCEPTED'
+    if last['verdict'] == 'undecided':
+        return 'ESCALATED'  # missing consequential evidence is not a non-blocking finding
     if blockers(last):
         return 'REDESIGN' if one_cause(run) else 'ESCALATED' if exhausted(run) else 'REWORK'
-    return 'ACCEPTED_WITH_FINDINGS' if exhausted(run) else 'REWORK'  # nothing proven returns it
+    return 'ACCEPTED_WITH_FINDINGS' if exhausted(run) else 'REWORK'  # old reject records without blockers
+
+
+def undecided_details(answer):
+    """Keep the evidence a reviewer could not obtain available to the owner and the next attempt."""
+    missing = [f"{row['id']}: {row['evidence']}" for row in answer.get('criteria', ()) if row['status'] == 'unchecked']
+    uncertain = [f for f in answer.get('findings', ()) if f.get('origin') == 'unknown' and f.get('severity') == 'critical']
+    return '\n'.join(filter(None, [answer.get('owner', ''), *missing, describe(uncertain)]))
 
 
 def returned(run, why, head, **mark):
@@ -183,10 +192,12 @@ def returned(run, why, head, **mark):
     (run / 'verdict').write_text(json.dumps({'verdict': 'reject', 'version': head}))
     last = history(run)[-1:]
     still = describe(blockers(last[0])) if last else ''  # the owner may only say "repair what was found"
+    if last and last[0]['verdict'] == 'undecided':
+        still = '\n'.join(filter(None, (still, undecided_details(last[0]))))
     (run / 'notes').write_text('The owner sent the work back, their words are above.' + (f'\n\nWhat the last review found, still open unless the owner says otherwise:\n\n{still}' if still else ''))
     with open(run / 'owner-said.md', 'a') as f:
         f.write('- ' + why + '\n')
-    for name in ('owner-decides', 'set-aside', 'escalated'):
+    for name in ('owner-decides', 'set-aside', 'escalated', 'take-as-debt'):
         (run / name).unlink(missing_ok=True)
     for path in run.glob('made-*'):
         path.unlink()

@@ -35,6 +35,14 @@ if v is None:
 end = review.outcome(R)
 if mode == 'gate' and end:
     with open(R / 'journal.jsonl', 'a') as f: f.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'outcome', 'outcome': end}) + '\n')
+# An undecided reviewer has not established that the result works. Unlike a known defect,
+# lack of evidence is never a debt that a task can accept automatically.
+if by_itself and v['verdict'] == 'undecided':
+    details = review.undecided_details(ledger[-1]) if ledger else ''
+    (R / 'escalated').write_text('ESCALATED'); (R / 'nothing-to-show').write_text('')
+    for approval in ('approved-version', 'approved-head'):
+        (R / approval).unlink(missing_ok=True)
+    sys.exit('ESCALATED: consequential evidence is missing; the owner must resolve it:\n' + details)
 # A task does not save itself with a defect that returns the work: only the owner may take it as debt.
 if by_itself and at_limit and ledger and review.blockers(ledger[-1]) and not (R / 'take-as-debt').exists():
     (R / 'escalated').write_text(end); (R / 'nothing-to-show').write_text('')

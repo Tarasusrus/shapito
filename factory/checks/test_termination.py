@@ -45,7 +45,8 @@ class Outcomes(Work):
                              ([answer(spare, verdict='accept')], 'ACCEPTED_WITH_FINDINGS'),
                              ([answer(finding())], 'REWORK'),
                              ([answer(finding())] * 3, 'ESCALATED'),
-                             ([answer(verdict='undecided')] * 3, 'ACCEPTED_WITH_FINDINGS'),
+                             ([answer(verdict='undecided')], 'ESCALATED'),
+                             ([answer(verdict='undecided')] * 3, 'ESCALATED'),
                              ([answer(finding('A', root='c')), answer(finding('B', root='c')), answer(finding('C', root='c'))], 'REDESIGN')):
             self.reviewed(*reviews)
             self.assertEqual(review.outcome(self.R), end)
@@ -99,6 +100,16 @@ class Outcomes(Work):
         self.assertEqual(review.caps(self.R), (review.MAX_REVIEWS, review.MAX_REPAIRS))
         self.assertFalse(review.exhausted(self.R))
 
+    def test_a_new_attempt_keeps_the_missing_evidence_and_revokes_stale_debt(self):
+        unsure = {**answer(verdict='undecided'),
+                  'criteria': [dict(id='AC-1', status='unchecked', evidence='integration unavailable')]}
+        self.reviewed(unsure, unsure, unsure)
+        (self.R / 'take-as-debt').touch()
+        review.returned(self.R, 'Run integration with an available service', 'abc')
+        self.assertIn('AC-1: integration unavailable', (self.R / 'notes').read_text())
+        self.assertFalse((self.R / 'take-as-debt').exists())
+        self.assertFalse(review.exhausted(self.R))
+
     def test_nothing_spent_stops_no_first_work(self):
         self.log(dict(role='tester', event='end', outcome='done', sec=10**6))
         self.assertFalse(review.exhausted(self.R))
@@ -122,6 +133,29 @@ class Gate(Work):
     def gate(self):
         return subprocess.run([sys.executable, Path(__file__).resolve().parents[1] / 'merge.py', 'w', 'gate'],
                               env={'PATH': '/usr/bin:/bin:/usr/local/bin', 'SHAPITO_HOME': str(self.home)}, capture_output=True, text=True)
+
+    def test_undecided_with_missing_evidence_never_delivers_by_itself(self):
+        head = self.git('rev-parse', 'HEAD')
+        unsure = {**answer(verdict='undecided'), 'version': head,
+                  'criteria': [dict(id='AC-1', status='unchecked', evidence='integration cannot run')]}
+        (self.R / 'verdict').write_text(json.dumps({'verdict': 'undecided', 'version': head}))
+        for copies in (1, 3):
+            with self.subTest(copies=copies):
+                self.reviewed(*[unsure] * copies)
+                (self.R / 'take-as-debt').touch()  # even stale debt permission cannot accept missing proof
+                out = self.gate()
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn('ESCALATED', out.stderr)
+                self.assertIn('integration cannot run', out.stderr)
+                self.assertEqual((self.R / 'escalated').read_text(), 'ESCALATED')
+                self.assertFalse((self.R / 'approved-version').exists())
+                self.assertFalse((self.R / 'delivered').exists())
+                self.assertFalse(any(e.get('event') == 'accepted' for e in review.journal_of(self.R)))
+        self.reviewed(*[unsure] * 3, {**answer(verdict='accept'), 'version': head})
+        (self.R / 'verdict').write_text(json.dumps({'verdict': 'accept', 'version': head}))
+        out = self.gate()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertFalse((self.R / 'escalated').exists())
 
     def test_a_spent_budget_accepts_nothing_with_a_blocking_defect(self):
         done = self.gate()

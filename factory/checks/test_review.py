@@ -376,14 +376,18 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
         self.assertEqual(self.git(self.project, 'rev-parse', 'HEAD'), seen)
 
-    def test_undecided_task_at_the_limit_goes_to_the_review_of_the_part(self):
+    def test_undecided_task_at_the_limit_escalates_without_delivery(self):
         self.checkout()
         version = self.version('checked')
         self.record(version, finding('F', 'critical'))
         self.record(version, finding('F', 'critical'))
-        self.record(version, verdict='undecided')
-        self.assertEqual(self.script('merge.py', 'gate').returncode, 0)
-        self.assertEqual((self.run_dir / 'review-limit').read_text(), version)
+        self.record(version, verdict='undecided', status='unchecked')
+        result = self.script('merge.py', 'gate')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('ESCALATED', result.stderr)
+        self.assertEqual((self.run_dir / 'escalated').read_text(), 'ESCALATED')
+        self.assertFalse((self.run_dir / 'approved-version').exists())
+        self.assertFalse((self.run_dir / 'delivered').exists())
 
     def spend(self, *verdicts):
         """Three reviews of three versions, the owner is the one to decide."""
@@ -694,16 +698,19 @@ runpy.run_path('order.py', run_name='__main__')
         self.record('two', later, verdict='accept', status='met')
         self.assertEqual(review.spared(review.history(self.run_dir)), [later])
 
-    def test_unclear_origin_at_the_limit_is_saved_with_its_finding(self):
+    def test_unclear_origin_at_the_limit_is_escalated_with_its_finding(self):
         self.checkout()
         version = self.version('checked')
         for _ in range(3):
             self.record(version, finding('F', 'critical', 'unknown', None), verdict='undecided', status='met')
         gate = self.script('merge.py', 'gate')
-        self.assertEqual(gate.returncode, 0, gate.stderr)
-        self.assertEqual([row['id'] for row in review.rows(self.run_dir / 'remarks.jsonl')], ['F'])
-        self.assertEqual(self.script('merge.py', 'deliver').returncode, 0)
-        self.assertEqual(self.git(self.owner, 'show', 'shapito/sample:result'), 'checked')
+        self.assertNotEqual(gate.returncode, 0)
+        self.assertIn('ESCALATED', gate.stderr)
+        self.assertIn('Finding F', gate.stderr)
+        self.assertEqual((self.run_dir / 'escalated').read_text(), 'ESCALATED')
+        self.assertNotEqual(self.script('merge.py', 'deliver').returncode, 0)
+        self.assertFalse((self.run_dir / 'delivered').exists())
+        self.assertEqual(self.git(self.owner, 'rev-parse', 'HEAD'), self.base)
 
     def test_unclear_origin_at_the_limit_is_for_the_owner_where_one_is_asked(self):
         self.checkout()

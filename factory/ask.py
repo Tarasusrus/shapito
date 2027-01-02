@@ -95,13 +95,22 @@ def escalated(run):
     """Tasks that stand at the limit with serious defects open: debt or another repair is the owner's word."""
     for S in sorted(p.parent for p in place.RUNS.glob(run + '-t*/escalated')):
         if (S / 'delivered').exists(): continue
-        last = review.history(S)[-1]; end = (S / 'escalated').read_text()
-        print(f"\n{'Одна причина дала несколько разных дефектов, нужен другой подход.' if end == 'REDESIGN' else 'Приёмки кончились, а серьёзные дефекты открыты.'} Сама задача не принимается:\n" + '\n'.join('- ' + (f['owner_note'] or f['title']) for f in review.blockers(last)))
+        history = review.history(S)
+        last = history[-1] if history else {}
+        end = (S / 'escalated').read_text()
+        undecided = last.get('verdict') == 'undecided' or (S / 'verdict').exists() and json.loads((S / 'verdict').read_text()).get('verdict') == 'undecided'
+        if undecided:
+            print('\nВторой агент не смог подтвердить существенную проверку. Сама задача не принимается:\n' + review.undecided_details(last))
+            prompt = 'Напиши, что проверить или какое недостающее доказательство предоставить. Записать отсутствие проверки в долг нельзя.'
+        else:
+            print(f"\n{'Одна причина дала несколько разных дефектов, нужен другой подход.' if end == 'REDESIGN' else 'Приёмки кончились, а серьёзные дефекты открыты.'} Сама задача не принимается:\n" + '\n'.join('- ' + (f['owner_note'] or f['title']) for f in review.blockers(last)))
+            prompt = 'Ответь «долг», чтобы принять задачу и записать это в долг, или напиши, что исправить.'
         while True:
-            a = ask('Ответь «долг», чтобы принять задачу и записать это в долг, или напиши, что исправить.', f'Вернуться: shapito do {run}')
+            a = ask(prompt, f'Вернуться: shapito do {run}')
             if not a: return False
-            if a.lower().rstrip('.!').strip() not in ('да', 'нет', 'ок'): break  # the usual answers of other questions order no repair
-        if a.lower().rstrip('.!').strip() == 'долг': (S / 'take-as-debt').touch()
+            word = a.lower().rstrip('.!').strip()
+            if word not in ('да', 'нет', 'ок') and not (undecided and word == 'долг'): break
+        if word == 'долг': (S / 'take-as-debt').touch()
         else: review.returned(S, a, git('-C', S / 'project', 'rev-parse', 'HEAD').stdout.strip())
     return True
 def aside(run):
