@@ -10,7 +10,7 @@ def call(n, a):
     if n not in allowed: return f'tool {n} is not granted', True
     try:
         if n == 'read_file': return open(a['path']).read(), False
-        if n == 'write_file': open(a['path'], 'w').write(a['content']); return 'ok', False
+        if n == 'write_file': os.makedirs(os.path.dirname(a['path']) or '.', exist_ok=True); open(a['path'], 'w').write(a['content']); return 'ok', False
         if n == 'stage':
             p = sh(['stage', a['name']], timeout=STAGE + 30); t = p.stdout; return t + p.stderr, not re.search(r'\nexit 0\nreceipt [^\n]+\n\Z', t)
         p = sh(a['command'], shell=True, timeout=100)

@@ -95,6 +95,15 @@ class TimingTests(unittest.TestCase):
         done = subprocess.run([sys.executable, FACTORY / 'guest/mcp.py', 'run'], input=asked + '\n', capture_output=True, text=True, timeout=30, env=clean)
         self.assertIn('flag=1', done.stdout)
 
+    def test_a_file_is_written_into_a_folder_that_is_not_there_yet(self):
+        """An author of the other program writes its first draft into a folder nobody made."""
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'shapito-draft' / 'tasks.json'
+            asked = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                'params': {'name': 'write_file', 'arguments': {'path': str(path), 'content': 'x'}}})
+            subprocess.run([sys.executable, FACTORY / 'guest/mcp.py', 'write_file'], input=asked + '\n', capture_output=True, text=True, timeout=30)
+            self.assertEqual(path.read_text() if path.exists() else None, 'x')
+
     def test_the_sandbox_gets_the_same_limit(self):
         for name, words in (('step.py', "'stage_sec': stage_sec"), ('step.py', "log('stage-timeout'"), ('guest/stage.py', "get('stage_sec', 300)"),
                             ('guest/stage.py', 'timeouts.jsonl'), ('guest/entry.py', "job['stage_sec'] + 30")):
