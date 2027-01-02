@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner, 7 a changed file is not named: the work is kept, ask the same role again."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, registry, review, rules, tongue, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, registry, review, rules, timing, tongue, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -160,12 +160,13 @@ native = [n for t in r['tools'] for n in T[t][r['program']]]
 # Sandbox
 host = {'claude': 'api.anthropic.com', 'codex': 'chatgpt.com'}.get(r['program'])
 name = f'shpt-{run}-{role}-{os.getpid()}'; job = pathlib.Path('/private/tmp') / name; job.mkdir(mode=0o700); out = job / 'out'; out.mkdir(); j = job / 'job'; j.mkdir()
+r['minutes'], stage_sec = timing.limits(place.RUNS, run, role, r)
 shutil.copytree(F / 'guest', j / 'guest'); [shutil.copytree(i['folder'], j / 'instruments' / n) for n, i in I.items()]; shutil.copytree(proj, j / 'src', ignore=shutil.ignore_patterns('.git'), symlinks=True)  # a link stays a link: what it points to on this computer must not get in
 if r.get('judges'): (j / 'change.diff').write_bytes(subprocess.run(['git', '-C', proj, 'diff', '--text', '--no-color', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--no-ext-diff', '--no-textconv', (R / 'base').read_text(), 'HEAD'], capture_output=True, check=True).stdout)
 if code_review:  # the version before the change, to see what was wrong already
     (j / 'base').mkdir(); index = {**os.environ, 'GIT_INDEX_FILE': str(job / 'base-index')}
     git('read-tree', (R / 'base').read_text().strip(), env=index, check=True); git('checkout-index', '-a', '-f', f"--prefix={j / 'base'}/", env=index, check=True)
-json.dump({'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'depth': depth, 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
+json.dump({'stage_sec': stage_sec, 'fake': bool(plan) and r['program'] != 'command', 'program': r['program'], 'model': r['model'], 'depth': depth, 'native': native, 'prompt': prompt, 'prompt_passports': sources.refs, 'task': task, 'command': at(r.get('command')), 'stages': {k: at(v['run']) for k, v in r.get('stages', {}).items()}, 'judges': bool(r.get('judges')), 'code_review': code_review, 'delivers': [d for d in r['delivers'] if d and d[0] != '@']}, open(j / 'job.json', 'w'))
 if plan and r['program'] != 'command': shutil.copy(plan, j / 'plan.json')
 CL = place.H / 'claude-limits.json'
 if host and not plan:  # do not start what the subscription will cut in the middle. Codex is asked, Claude said it in its last run
@@ -202,6 +203,8 @@ if t['limits']: CL.write_text(json.dumps(t['limits'])); log('limits', program='c
 files = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file() and not f.is_symlink()}; shutil.rmtree(job)
 if any(x.encode() in b for x in secrets for b in files.values()): end(4, 'refused-result', sec=sec, **spent, why='the work contains a secret of the factory')
 (keep / 'out').mkdir(); [(keep / 'out' / n).write_bytes(b) for n, b in files.items()]; keep = keep / 'out'
+for l in files.get('timeouts.jsonl', b'').decode(errors='replace').split('\n'):  # logged whatever becomes of the role: the next limit grows
+    if l.startswith('{'): x = json.loads(l); log('stage-timeout', stage=x['stage'], sec=x['sec'])
 if not (keep / 'end.json').exists() and r.get('plans') and sec >= r['minutes'] * 60:  # it would hang again: the analyst must write another
     why = f"`{check}` did not end in {r['minutes']} minutes. Write a command that ends by itself."; judge('reject', why); end(5, 'check-failed', why=why, sec=sec)
 if not (keep / 'end.json').exists() and role in ('check', 'check-alone') and sec >= r['minutes'] * 60:  # the same work would hang again

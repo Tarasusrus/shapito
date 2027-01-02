@@ -15,6 +15,7 @@ if job['fake']:
     srv = subprocess.Popen(['python3', '/job/guest/fake.py'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(.5)
 if job['program'] == 'command': cmd = ['sh', '-c', job['command']]
 elif job['program'] == 'claude':
+    env.update(BASH_MAX_TIMEOUT_MS=str(job['stage_sec'] * 1000 + 30000))  # may be asked for, an ordinary command keeps the short default
     env.update(DISABLE_AUTOUPDATER='1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
     if job['fake']: env.update(ANTHROPIC_BASE_URL='http://127.0.0.1:18777', ANTHROPIC_API_KEY='fake')
     else: env['CLAUDE_CODE_OAUTH_TOKEN'] = os.environ['CLAUDE_CODE_OAUTH_TOKEN']
@@ -32,7 +33,7 @@ wire_api = "responses"
 command = "python3"
 args = ["/job/guest/mcp.py", "{','.join(job['native'])}"]
 required = true
-tool_timeout_sec = 330
+tool_timeout_sec = {job['stage_sec'] + 30}
 [agents]
 enabled = false
 [features]
