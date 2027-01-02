@@ -11,6 +11,19 @@ SECTIONS = ['Parts', 'Story', 'Contracts', 'Decisions', 'Rules', 'Trials', 'Left
 def criteria(spec): return {m[1]: m[0][2:] for m in re.finditer(r'(?m)^- (AC-\d+\.\d+)\b.*$', spec)}
 def strings(x): return isinstance(x, list) and all(isinstance(i, str) and i.strip() for i in x)
 def words(x): return isinstance(x, str) and bool(x.strip())
+# What is never judged by tests alone, whatever the analyst marked: secrets, access and loss of data.
+SENSITIVE = re.compile(r'(?i)secret|token|passw|credential|(?<![a-z])keys?(?![a-z])|apikey|auth|(?<![a-z])(log|sign)[ -]?in(?![a-z])|session|cookie|crypt|permission|access|'
+                       r'delet|remov|(?<![a-z])drop|destroy|purge|reset|rm -|eras[ei]|wipe|truncat|overwrit|'
+                       r'секрет|парол|токен|ключ|доступ|прав[ао](?![а-я])|логин|удал|стир|стер[те]|затир|перезапис|очи[сщ]|уничтож|сброс')
+def needs_review(d, x, criteria_of):
+    """A simple task is accepted by the checks of the project; a risky one by a reviewer too. `criteria_of` maps an id to its line."""
+    mine = [*x['closes'], *x['advances'], *x['keeps']]  # what it must not break is judged too
+    said = [x['result'], *(f"{c['do']} {c['see']}" for c in x['check']), *x['touches'], *(criteria_of.get(c, '') for c in mine)]
+    agreed = {row['criterion'] for row in d.get('contract', [])}
+    # With one new check nobody but the coder would write its test: then somebody else looks.
+    return x['risky'] or sum(c['new'] for c in x['check']) == 1 or bool(agreed & set(mine)) or bool(SENSITIVE.search(' '.join(said)))
+def switches(x, looked):
+    return [f"TESTER={'yes' if x['risky'] or sum(c['new'] for c in x['check']) > 1 else 'no'}", f"REVIEW={'yes' if looked else 'no'}"]
 def dos(tasks): return [c['do'] for x in tasks for c in x['check']]
 def fenced(d): return '```json\n' + json.dumps(d, ensure_ascii=False, indent=1) + '\n```\n'
 class Plan(papers.Papers):
@@ -104,13 +117,14 @@ class Plan(papers.Papers):
             done = s.R / f'built-{k}'
             if done.exists(): continue
             tries = sorted(place.RUNS.glob(f'{s.run}-t{k}-*/order.json'), key=lambda f: int(f.parent.name.rsplit('-', 1)[1])); n = len(tries); sub = f'{s.run}-t{k}-{n}'; S = place.RUNS / sub
-            def start(w): return ['start', f'--run-id={sub}', 'path-task', '--', f'RUN={sub}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), f'BASE={s.P}', f"TESTER={'yes' if x['risky'] or sum(c['new'] for c in x['check']) > 1 else 'no'}"]
+            def start(w): return ['start', f'--run-id={sub}', 'path-task', '--', f'RUN={sub}', f'FAKE={int(fake)}', 'TASK=' + door.text(w['order']), f'BASE={s.P}', *switches(x, looked)]
             answered = (S / 'question.md').exists()
+            looked = (S / 'reviewed').read_text() == 'yes' if (S / 'reviewed').exists() else True  # a run from before was reviewed
             if not n or answered and not review.counts(S)[0]:
                 sub = f'{s.run}-t{k}-{n + 1}'; S = place.RUNS / sub; S.mkdir(parents=True, exist_ok=True); (S / 'project-path').write_text(str(s.P))
                 if (s.R / 'owner-said.md').exists(): shutil.copy(s.R / 'owner-said.md', S)
                 for f in s.R.glob('plans-task-*'): shutil.copy(f, S / f.name.replace('-task', '', 1))
-                effort.inherit(s.R, S); w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub)
+                effort.inherit(s.R, S); looked = needs_review(s.data('tasks'), x, criteria(s.text('spec'))); (S / 'reviewed').write_text('yes' if looked else 'no'); w = s.task_order(k); (S / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); s.log(role='shapito', event='task', task=x['id'], run=sub, review=looked)
                 run = start(w)
             else:
                 while (now := place.state(sub, 'path-task')) in ('running', 'queued', 'not_started'): time.sleep(2)  # it outlived us
@@ -119,7 +133,7 @@ class Plan(papers.Papers):
                     (S / 'owner-said.md').write_text(mine + ''.join(l for l in (s.R / 'owner-said.md').read_text().splitlines(True) if l not in mine))
                     (S / 'question.md').unlink()
                 stuck = S / 'nothing-to-show'
-                step = 'gate' if review.exhausted(S) else 'rounds' if answered or stuck.exists() else None
+                step = 'gate' if review.exhausted(S) else ('rounds' if looked or review.history(S) else 'light') if answered or stuck.exists() else None
                 run = ['retry', f'--run-id={sub}', *(['--step', step, '--downstream'] if step else []), 'path-task']
                 stuck.unlink(missing_ok=True)
                 if now == 'unknown': run = start(json.loads((S / 'order.json').read_text()))  # cut off before its process began
@@ -144,7 +158,7 @@ def begin(run, project, fake=False):
     c('checkout', '-q', '-B', 'work', tip); c('remote', 'remove', 'origin'); c('config', 'user.name', 'factory'); c('config', 'user.email', 'factory@local'); (R / 'base').write_text(tip); (R / 'project-path').write_text(project)
     d = papers.Papers(run).docs(work)
     if d.get('spec', ' ')[0] != 'accepted': shutil.rmtree(R); sys.exit(f'Не нашёл принятых требований ни в ветке {last}, ни в текущей. Верни ветку и запусти снова.')
-    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. What the owner agreed to do without for now is under `later` and `settled` in tasks.md: nobody rejects the work for it. The acceptance contract is under `contract` there: for the criteria it names it is the whole bar.'
+    o = json.loads((W / 'order.json').read_text())['order']; T = f'Build part {n} of the requirements in {papers.folder(C, work)}/spec.md, no other part. The parts are listed in {papers.folder(C, work)}/stories.md; the design of this one and its tasks are in {papers.folder(C, run)}. Judge and correct only this part. Look at the joints between its tasks, end to end and at what must always hold; a simple task was accepted by the checks alone, so read its change too. What the owner agreed to do without for now is under `later` and `settled` in tasks.md: nobody rejects the work for it. The acceptance contract is under `contract` there: for the criteria it names it is the whole bar.'
     w = {'spec': '@'.join(d['spec'][1:]), 'order': {**{k: o.get(k) or 'not said' for k in ('for_whom', 'if_wrong', 'importance', 'urgency')}, 'task': T, 'done_when': f'every criterion of part {n} holds', 'check': 'not known yet', 'path': 'story', 'why': f'part {n} of accepted requirements'}}
     with open(R / 'journal.jsonl', 'a') as j: j.write(json.dumps({'at': round(time.time(), 2), 'role': 'shapito', 'event': 'order', 'path': 'story', 'spec': w['spec']}) + '\n')
     effort.inherit(W, R); (R / 'order.json').write_text(json.dumps(w, ensure_ascii=False)); launch(run, fake)

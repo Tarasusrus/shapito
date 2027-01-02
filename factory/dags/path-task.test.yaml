@@ -3,7 +3,8 @@ cases:
   - name: with a tester
     mocks:
       tester: {precondition: met}
-      rounds: {results: [{condition: met}]}
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
     expect:
       status: succeeded
       steps:
@@ -13,7 +14,8 @@ cases:
   - name: without a tester
     mocks:
       tester: {precondition: not_met}
-      rounds: {results: [{condition: met}]}
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
     expect:
       status: succeeded
       steps:
@@ -22,7 +24,8 @@ cases:
   - name: third return without blockers saves the checked result
     mocks:
       tester: {precondition: met}
-      rounds: {results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: not_met}, {condition: not_met}, {condition: met}]}
     expect:
       status: succeeded
       steps:
@@ -31,7 +34,8 @@ cases:
   - name: no checkpoint without a checked result
     mocks:
       tester: {precondition: met}
-      rounds: {results: [{condition: not_met}]}
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: not_met}]}
       gate: {exit_code: 1}
     expect:
       status: failed
@@ -41,9 +45,32 @@ cases:
   - name: a refused tester stops the task
     mocks:
       tester: {precondition: met, exit_code: 4}
-      rounds: {results: [{condition: met}]}
+      light: {precondition: not_met, results: [{condition: met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
     expect:
       status: failed
       steps:
         rounds: {status: aborted, attempts: 0}
         deliver: {status: aborted, attempts: 0}
+  - name: a simple task is accepted by its tests, without a reviewer
+    mocks:
+      tester: {precondition: not_met}
+      light: {precondition: met, results: [{condition: met}]}
+      rounds: {precondition: not_met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        light: succeeded
+        rounds: skipped
+        deliver: succeeded
+  - name: a simple task that fails its check goes to the reviewer
+    mocks:
+      tester: {precondition: not_met}
+      light: {precondition: met, results: [{condition: not_met}]}
+      rounds: {precondition: met, results: [{condition: met}]}
+    expect:
+      status: succeeded
+      steps:
+        light: {status: succeeded, attempts: 3}
+        rounds: succeeded
+        deliver: succeeded

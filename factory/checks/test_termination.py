@@ -136,5 +136,43 @@ class Gate(Work):
         self.assertFalse((self.R / 'escalated').exists())
 
 
+class Risk(unittest.TestCase):
+    def test_only_a_simple_task_goes_without_a_reviewer(self):
+        import plan
+        task = dict(result='The sum is rounded.', closes=['AC-1.1'], advances=[], keeps=[], touches=['calc'], risky=False,
+                    check=[])
+        lines = {'AC-1.1': 'AC-1.1 WHEN two numbers THEN the sum', 'AC-1.2': 'AC-1.2 the owner may delete a note'}
+        self.assertFalse(plan.needs_review({}, task, lines))
+        one = [dict(do='add 1 and 2', see='3', new=True)]
+        task['check'] = one * 2
+        self.assertFalse(plan.needs_review({}, task, lines))
+        for words in ('read api_key from .env', 'the reset overwrites the base', 'the session cookie', 'run rm -rf', 'база перезаписывается', 'очистить таблицу'):
+            self.assertTrue(plan.needs_review({}, {**task, 'result': words}, lines), words)
+        for d, changed in (({}, dict(check=one)), ({}, dict(keeps=['AC-1.2'])), ({}, dict(risky=True)), ({'contract': [{'criterion': 'AC-1.1'}]}, {}), ({}, dict(closes=['AC-1.2'])),
+                           ({}, dict(result='The API token is read from a file.')), ({}, dict(result='Старые записи удаляются.')),
+                           ({}, dict(touches=['access rules'])), ({}, dict(check=[dict(do='log in without a password', see='refused', new=True)]))):
+            self.assertTrue(plan.needs_review(d, {**task, **changed}, lines), changed)
+
+    def test_the_switches_and_the_steps_they_open(self):
+        import plan
+        task = dict(risky=False, check=[])
+        self.assertEqual(plan.switches(task, False), ['TESTER=no', 'REVIEW=no'])
+        self.assertEqual(plan.switches({**task, 'risky': True}, True), ['TESTER=yes', 'REVIEW=yes'])
+        factory = Path(__file__).resolve().parents[1]
+        self.assertIn('*switches(x, looked)', (factory / 'plan.py').read_text())
+        text = (factory / 'dags/path-task.yaml').read_text()
+        met = {}
+        with TemporaryDirectory() as home:
+            (Path(home) / 'runs/w').mkdir(parents=True)
+            (Path(home) / 'verdict.sh').write_text('#!/bin/sh\necho $SAID\n')
+            (Path(home) / 'verdict.sh').chmod(0o755)
+            for step in ('light', 'rounds'):
+                condition = text.split(f'- id: {step}')[1].split('condition: "', 1)[1].split('"}]', 1)[0]
+                for review_, said in (('yes', 'none'), ('no', 'accept'), ('no', 'reject')):
+                    line = condition.replace('${REVIEW}', review_).replace('${RUN}', 'w').replace('@HOME@', home)
+                    met[step, review_, said] = not subprocess.run(['sh', '-c', line], cwd=home, env={'SAID': said, 'PATH': '/usr/bin:/bin'}).returncode
+        self.assertEqual([k for k, v in met.items() if v], [('light', 'no', 'accept'), ('light', 'no', 'reject'), ('rounds', 'yes', 'none'), ('rounds', 'no', 'reject')])
+
+
 if __name__ == '__main__':
     unittest.main()

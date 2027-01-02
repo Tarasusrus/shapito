@@ -2,7 +2,7 @@ type: graph
 queue: "${params.RUN}"  # each work by itself: a dead one must not hold up the others
 working_dir: "@FACTORY@"
 env: [{SHAPITO_HOME: "@HOME@"}]
-params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}, {name: TESTER, default: "yes"}]
+params: [{name: RUN, default: x}, {name: TASK, default: "write add(a, b) in calc.py"}, {name: BASE, default: project}, {name: FAKE, default: "1"}, {name: TESTER, default: "yes"}, {name: REVIEW, default: "yes"}]
 steps:
   - id: order
     run: python3 order.py need ${RUN} path-task
@@ -16,8 +16,17 @@ steps:
     run: ./go.sh ${RUN} tester
     retry_policy: {limit: 2, interval_sec: 1, exit_code: [3, 7]}
     continue_on: {skipped: true}
-  - id: rounds
+  - id: light  # a simple task: the checks of the project accept it
     depends: [tester]
+    preconditions: [{condition: "test ${REVIEW} = no && test ! -s @HOME@/runs/${RUN}/reviews.jsonl"}]
+    continue_on: {skipped: true}
+    action: dag.run
+    with: {dag: round-light, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}"}}
+    repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN}) != reject", limit: 3, interval_sec: 1}
+  - id: rounds
+    depends: [light]
+    preconditions: [{condition: "test ${REVIEW} = yes || test -s @HOME@/runs/${RUN}/reviews.jsonl || test $(./verdict.sh ${RUN}) = reject"}]  # a light task that fails goes to the reviewer
+    continue_on: {skipped: true}
     action: dag.run
     with: {dag: round, params: {RUN: "${RUN}", FAKE: "${FAKE}", TASK: "${TASK}", BASE: "${BASE}"}}
     repeat_policy: {repeat: until, condition: "test $(./verdict.sh ${RUN} code) != reject", limit: 3, interval_sec: 1}
