@@ -169,7 +169,7 @@ class ReviewTests(unittest.TestCase):
         task = self.project / 'docs/shapito/work-s1/tasks.md'
         doc = json.loads(task.read_text().split('```json\n')[1].split('\n```')[0])
         checks = [{'do': 'Optional telemetry: ' + case, 'see': 'Safe fallback', 'new': True}
-                  for case in ('missing', 'partial', 'invalid')]
+                  for case in ('missing memory column', 'partial memory row', 'interrupted second sample drops first-table process')]
         if exact_command: checks = [{'do': 'python3 test_project.py', 'see': 'exit 0', 'new': False}]
         doc['tasks'][1] = dict(id='optional', closes=[], advances=[], keeps=[], check=checks)
         doc['check'] = 'python3 test_project.py'
@@ -212,11 +212,11 @@ class ReviewTests(unittest.TestCase):
     def test_telemetry_cases_share_an_explicit_approved_invariant(self):
         ids = self.versioned_telemetry_scope()
         head = self.git(self.project, 'rev-parse', 'HEAD')
-        for i, case in enumerate(('missing', 'partial', 'invalid')):
+        for i, case in enumerate(('missing memory column', 'partial memory row', 'interrupted second sample drops first-table process')):
             f = finding('F-' + str(i), 'critical', criterion=ids[i])
-            f.update(root='Different wording ' + case, reproduction=dict(steps='Input ' + case, expected='Fallback', actual='Crash'),
+            f.update(root='Different wording ' + case, reproduction=dict(steps='Input ' + case, expected='Process inventory retained', actual='Process absent from inventory'),
                      identity=dict(invariant_id=ids[0], component='telemetry.reader', cause_id='optional-reader-invariant',
-                                   case_id=case, evidence='The reader uses an unavailable field before checking it.'))
+                                   case_id=case, evidence='Process discovery depends on completeness of optional telemetry instead of independently retaining observed process IDs.'))
             reply = answer(f, verdict='reject', status='failed')
             reply['criteria'] = [dict(id=c, status='failed' if c == ids[i] else 'met', evidence='Observed ' + case) for c in ids]
             self.assertEqual(review.validate(reply, (review.history(self.run_dir), [], ''), required=ids, identities=True), '')
