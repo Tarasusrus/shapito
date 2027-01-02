@@ -2,7 +2,7 @@
 """Gate and deliver the checked version to a local branch.
 At the review limit the version is the last one the reviewer saw. A task saves it by itself,
 with its open findings: the review of the whole part looks at it again. Elsewhere the owner decides."""
-import json, pathlib, subprocess, sys, tempfile, time, place, review
+import json, os, pathlib, subprocess, sys, tempfile, time, place, registry, review
 R = place.RUNS / sys.argv[1]; mode = sys.argv[2]
 v = json.loads((R / 'verdict').read_text()) if (R / 'verdict').exists() else None
 h = subprocess.run(['git', '-C', R / 'project', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
@@ -93,6 +93,26 @@ if not any(e.get('event') == 'accepted' and e.get('version') == h[:7] for e in E
     against = [{**who, 'event': 'review-limit' if by_itself else 'took-against', **which}] if v['verdict'] != 'accept' else []
     with open(R / 'journal.jsonl', 'a') as f:
         f.write(''.join(json.dumps(e) + '\n' for e in (*against, {**who, 'event': 'accepted', **which, **changed(h)})))
+def with_debt(h):
+    """The delivered version carries the registry: what this work left unrepaired, beside what was there already."""
+    reviews = review.history(R); open_ = [f for _, f in review.deferred(reviews).values()]
+    left = review.blockers(reviews[-1]) if reviews and v['verdict'] != 'accept' else []; open_ += left  # taken at the limit with these open
+    if not open_: return h
+    g = lambda *a, **k: subprocess.run(['git', '-C', R / 'project', '-c', 'user.name=factory', '-c', 'user.email=factory@local', '-c', 'core.hooksPath=/dev/null', *a], capture_output=True, text=True, check=True, **k).stdout.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        index = {**os.environ, 'GIT_INDEX_FILE': tmp + '/index'}; g('read-tree', h, env=index)
+        try:
+            name = str(registry.where(R / 'project').relative_to(R / 'project'))
+            there = subprocess.run(['git', '-C', R / 'project', 'show', f'{h}:{name}'], capture_output=True, text=True)
+            old = [] if there.returncode else registry.parse(there.stdout)
+        except registry.Broken as e: sys.exit(str(e))
+        text = registry.render(registry.add(old, open_, sys.argv[1], registry.agreed(R / 'project', sys.argv[1]), left))
+        blob = g('hash-object', '-w', '--stdin', input=text)
+        g('update-index', '--add', '--cacheinfo', f'100644,{blob},{name}', env=index)
+        tree = g('write-tree', env=index)
+    new = g('commit-tree', tree, '-p', h, input='registry\n'); g('update-ref', 'refs/shapito/debt', new)
+    return new
+if path != 'spec': h = with_debt(h)
 if not (R / 'project-path').exists():  # the checks have no project of the owner
     if not (R / 'delivered').exists():
         subprocess.run(['git', 'clone', '-q', '--no-checkout', R / 'project', R / 'delivered'], check=True)

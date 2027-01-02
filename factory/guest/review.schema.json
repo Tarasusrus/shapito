@@ -65,7 +65,10 @@
      "title",
      "impact",
      "reproduction",
-     "owner_note"
+     "owner_note",
+     "root",
+     "harm",
+     "reopens"
     ],
     "properties": {
      "id": {
@@ -168,6 +171,30 @@
       ]
      },
      "owner_note": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "root": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "harm": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "leak",
+       "loss",
+       "regression",
+       null
+      ]
+     },
+     "reopens": {
       "type": [
        "string",
        "null"

@@ -3,9 +3,9 @@ schema_version: 1
 id: PROMPT-20261229-x3r35a
 kind: prompt
 work_id: shapito-prompts
-revision: 7
+revision: 9
 created_at: 2026-12-29T18:57:54.414329+07:00
-updated_at: 2027-01-02T09:25:35.75035+07:00
+updated_at: 2027-01-02T09:47:48.900664+07:00
 derived_from: []
 ---
 Role
@@ -73,6 +73,20 @@ constructed however ordinary, and returns the work only at 1-2.
 A constructed case is not ordinary use: the program counts a 3-4 for it as 5.
 Score it 1-2 when it meets the description of 1-2 above.
 
+The registry
+
+Give every defect a `root`: a short name of its cause, the same for every input
+that shows the same cause, and the same name as before if the registry or an
+earlier review has it. Set `harm` only when you saw it happen: leak (a secret or
+private data gets out), loss (data is destroyed) or regression (what worked on
+the base version or before the last repair stops working, whether or not you
+made the case up); otherwise null. Harm the change brought returns the work in
+any round; harm that was there before is told to the owner. What is in
+the registry is not reported again; with new evidence, a changed contract or a
+higher severity report it with `reopens` set to its number. After the first
+round the program does not return the work for a scenario of your own that no
+earlier review had.
+
 What returns the work
 
 - A score below 5 returns the work when the defect is introduced or exposed,
@@ -95,7 +109,7 @@ Output
   include their receipt numbers in the evidence of the relevant criteria.
 - criteria records id, status and evidence for each criterion. Status is met,
   failed or unchecked. Use the task's IDs when provided.
-- findings records id, criterion_id, kind, score, area, case, origin,
+- findings records id, criterion_id, kind, root, harm, reopens, score, area, case, origin,
   base_result, title, impact, reproduction and owner_note. criterion_id may be
   null.
   For a defect, score is a whole number from 1 to 10, area and case are as

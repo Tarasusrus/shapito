@@ -2,7 +2,7 @@
 """One step of the factory: role -> kit -> sandbox -> adapter -> journal.
 step.py RUN ROLE TASK [--plan FILE] ; prints one JSON line. Exit: 0 done, 2 refused before start, 3 broke, 4 result refused, 5 check failed, 6 a question to the owner, 7 a changed file is not named: the work is kept, ask the same role again."""
 import hashlib, json, os, re, subprocess, sys, tempfile, shutil, time, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, review, rules, tongue, order as door, place
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import effort, instruments, journal_read as trace, limits, papers, prompt as passports, registry, review, rules, tongue, order as door, place
 F, MSB = place.F, place.MSB
 run, role, task = sys.argv[1:4]; plan = sys.argv[5] if '--plan' in sys.argv else None
 R = place.RUNS / run; R.mkdir(parents=True, exist_ok=True); proj = R / 'project'
@@ -77,9 +77,12 @@ if code_review or role == 'coder':
     parts = []
     for path in sorted(place.RUNS.glob(f'{run}-t*/reviews.jsonl')) if code_review and not previous else []:
         past = review.history(path.parent)
-        parts += review.spared(past) + (review.blockers(past[-1]) if (path.parent / 'review-limit').exists() else [])
+        parts += [f for f in review.spared(past) if not f.get('late')] + (review.blockers(past[-1]) if (path.parent / 'review-limit').exists() else [])
     if parts:
         task += '\n\nReviews of single tasks left these defects scored below 5 open. Check each one again against /job/base, the version before this whole part, and report those that remain, with new IDs and the origin you see there:\n' + review.describe(parts)
+try: debt, agreed_on = (registry.closed(registry.load(proj), run), registry.agreed(proj, run)) if code_review else ([], '')
+except registry.Broken as e: end(2, 'refused', why=str(e))
+if debt: task += '\n\nAlready in the debt registry. Do not report these again. Only with new evidence, a changed contract or a higher severity: then set reopens to the number and say what is new.\n' + registry.told(debt)
 if r['program'] != 'command':
     try:
         r = json.loads(sources.bound(role_path))
@@ -226,7 +229,7 @@ if r.get('judges'):  # the form is held by the program of the agent, the meaning
     try: J = t['form'] or json.loads(text)
     except ValueError: J = {}
     if not isinstance(J, dict) or J.get('verdict') not in ('accept', 'reject', 'undecided'): end(3, 'broke', why='no clear verdict', **info)
-    if code_review and (error := review.validate(J)):
+    if code_review and (error := review.validate(J, ([] if (R / 'owner-said.md').exists() else review.history(R), debt, agreed_on))):
         end(3, 'broke', why=error, **info)
     report = J.get('report', '')
     if code_review:

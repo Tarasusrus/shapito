@@ -2,7 +2,7 @@
 """The only door for a person, run in the folder of their project: the talk, the yes, the work, a question on the way back, taking it or sending it back.
 shapito do          a new work
 shapito do NAME     go on with a work that was left"""
-import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review, contract
+import json, os, pathlib, re, subprocess, sys, time, papers, place, plan, review, contract, registry
 F, H = place.F, place.H; PYT = sys.executable
 os.environ.update(SHAPITO_HOME=str(H), DAGU_HOME=str(H / 'dagu'), DAGU_SCHEDULER_PORT='0', PATH=f"{H / 'bin'}:{os.environ['PATH']}", TALK_AGENT=os.environ.get('SHPT_CHECKS') == '1' and os.environ.get('TALK_AGENT') or f'{PYT} {F / "understand.py"}')
 def git(*a): return subprocess.run(['git', *a], capture_output=True, text=True)
@@ -57,10 +57,14 @@ def older(run):
     """Critical defects that did not hold the work up. They are shown before the owner decides, those of single tasks too."""
     # The review of the whole part checks again what the reviews of its tasks took for old.
     paths = [place.RUNS / run] if review.history(place.RUNS / run) else sorted(p.parent for p in place.RUNS.glob(run + '-t*/reviews.jsonl'))
-    found = list(dict.fromkeys((f['origin'], f['owner_note']) for p in paths for f in review.spared(review.history(p))))
+    found = list(dict.fromkeys((f['origin'], f['owner_note']) for p in paths for f in review.spared(review.history(p)) if not f.get('late')))
     for origins, title in ((('existing',), 'Серьёзные ошибки, которые проверяющий счёл старыми. Работу из-за них не возвращали:'),
                            (('unknown',), 'Серьёзные ошибки, о которых проверяющий не понял, старые они или новые:')):
         if notes := [note for origin, note in found if origin in origins]: print(f'\n{title}\n' + '\n'.join('- ' + note for note in notes))
+    every = [place.RUNS / run, *sorted(p.parent for p in place.RUNS.glob(run + '-t*/reviews.jsonl'))]  # the review of the part does not repeat them
+    late = {f['title']: f for p in every for f in review.spared(review.history(p)) if f.get('late')}.values()
+    for proven, title in (('confirmed', 'Отложено в долг, случай из задачи или данных проекта:'), ('hypothetical', 'Отложено в долг, случай придуман проверяющим или не подтверждён:')):
+        if notes := [f"{f['owner_note']} ({f['late']})" for f in late if registry.PROVEN[f.get('case')] == proven]: print(f'\n{title}\n' + '\n'.join('- ' + note for note in notes))
 def remarks(run):
     R = place.RUNS / run
     paths = [R / 'remarks.jsonl']

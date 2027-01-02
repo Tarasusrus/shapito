@@ -615,7 +615,7 @@ runpy.run_path('order.py', run_name='__main__')
     def test_schema_asks_for_what_the_check_demands(self):
         schema = json.loads((FACTORY / 'guest/review.schema.json').read_text())['properties']['findings']['items']
         self.assertEqual(set(schema['required']), set(schema['properties']))
-        self.assertEqual(set(schema['required']), set(finding('F', 'critical')) - {'severity'})  # the program counts it
+        self.assertEqual(set(schema['required']), set(finding('F', 'critical')) - {'severity'} | {'root', 'harm', 'reopens'})  # the program counts severity, older reviews lack the last three
         self.assertEqual(set(schema['properties']['origin']['enum']), review.ORIGINS | {None})
 
     def test_old_records_without_origin_still_block(self):

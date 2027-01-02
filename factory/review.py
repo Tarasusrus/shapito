@@ -6,6 +6,7 @@ import os
 import tempfile
 
 import effort
+import registry
 
 ROLES = {'acceptor', 'acceptor-claude'}
 MAX_REVIEWS = 3  # for a work without a level of effort
@@ -129,8 +130,9 @@ def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def validate(answer):
-    """Check relationships the provider schema cannot encode, and validate fallback JSON."""
+def validate(answer, known=None):
+    """Check relationships the provider schema cannot encode, and validate fallback JSON.
+    `known` is (earlier reviews, the registry, the contract): with it the program marks what may not return the work."""
     if not has_keys(answer, 'verdict receipt criteria findings owner'):
         return 'expected verdict, receipt, criteria, findings and owner'
     if answer['verdict'] not in ('accept', 'reject', 'undecided'):
@@ -150,8 +152,13 @@ def validate(answer):
     for row in answer['findings']:
         if isinstance(row, dict):
             row.pop('severity', None)  # the program counts it from the score, nobody says it
+            row.pop('late', None)
+            extra = {k: row.pop(k, None) for k in ('root', 'harm', 'reopens')}  # older reviews do not have them
         if not has_keys(row, 'id criterion_id kind score area case origin base_result title impact reproduction owner_note'):
             return 'invalid finding'
+        row.update(extra)
+        if extra['harm'] not in (None, *registry.HARMS) or any(extra[k] is not None and not nonempty(extra[k]) for k in ('root', 'reopens')):
+            return 'harm is leak, loss, regression or null; root and reopens are text or null'
         if not all(nonempty(row[k]) for k in ('id', 'title', 'impact')) or row['id'] in findings:
             return 'missing or duplicate finding'
         criterion = row['criterion_id']
@@ -165,7 +172,9 @@ def validate(answer):
                 return 'defect needs a score from 1 to 10'
             if row['area'] not in AREAS or row['case'] not in CASES:
                 return 'defect needs an area and where its case comes from'
-            if row['case'] == 'constructed' and 2 < score < PASS:  # no ordinary use: not worth a whole review to say again
+            if row['harm']:  # confirmed harm is serious whatever the score says
+                row['score'] = score = min(score, PASS - 1)
+            if row['case'] == 'constructed' and 2 < score < PASS and not row['harm']:  # no ordinary use: not worth a whole review to say again
                 row['score'] = score = PASS
                 lowered = True
             row['severity'] = 'critical' if score < PASS else 'major' if score < 8 else 'minor'
@@ -184,6 +193,8 @@ def validate(answer):
         else:
             row['severity'] = None
         findings.add(row['id'])
+    if known:
+        lowered = registry.settle(answer, *known) or lowered
     blocking = blockers(answer)
     if lowered and not blocking and answer['verdict'] == 'reject':
         answer['verdict'] = 'accept'
@@ -193,7 +204,7 @@ def validate(answer):
     spared = [row for row in answer['findings'] if row['severity'] == 'critical' and row not in blocking]
     if any(row['owner_note'] is None for row in spared):
         return 'a critical defect that does not return the work needs an owner_note'
-    if answer['verdict'] == 'accept' and any(row['origin'] == 'unknown' for row in spared):
+    if answer['verdict'] == 'accept' and any(row['origin'] == 'unknown' and not row.get('late') for row in spared):
         return 'a critical defect of unknown origin requires undecided'
     return ''
 
@@ -201,7 +212,7 @@ def validate(answer):
 def blockers(answer):
     """Critical defects the author has to repair. Records without an origin are older than the field and block."""
     failed = {row['id'] for row in answer['criteria'] if row['status'] == 'failed'}
-    return [finding for finding in answer['findings'] if finding['severity'] == 'critical'
+    return [finding for finding in answer['findings'] if finding['severity'] == 'critical' and not finding.get('late')
             and (finding.get('origin') in (None, 'introduced', 'exposed') or finding['criterion_id'] in failed)]
 
 
@@ -268,7 +279,7 @@ def spared(reviews):
 
 def unclear(answer):
     """Critical defects nobody could call old or new."""
-    return [finding for finding in answer['findings'] if finding['severity'] == 'critical'
+    return [finding for finding in answer['findings'] if finding['severity'] == 'critical' and not finding.get('late')
             and finding.get('origin') == 'unknown']
 
 
